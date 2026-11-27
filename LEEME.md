@@ -13,3 +13,19 @@ Revisión 5.1.0: Roberto Ferrando
 
 Si quieres recompilar sin cambiar nada: Actions → "Compilar firmware PwrBox5"
 → **Run workflow**.
+
+## PwrBox5 Control Center (driver 2.0)
+
+`pwrbox5_alpaca.py` + `pwrbox5_panel.html` (en la misma carpeta). Se arranca con
+`iniciar_pwrbox5.bat`.
+
+- Es el único programa que abre el puerto COM del Teensy; lo mantiene abierto y
+  vuelve a conectar solo si se pierde.
+- **Panel web**: http://localhost:11111/ (también desde el móvil o la tablet en la
+  misma red; la dirección sale en la ventana del driver). Lecturas, salidas con
+  arranque automático, gráficas de tensión y corriente (hasta 12 h), sucesos,
+  modo nocturno rojo y ajustes (nombres, salidas visibles, aviso de tensión baja).
+- **N.I.N.A.**: Equipo › Interruptor › PwrBox5 (Alpaca), igual que antes. El panel
+  y N.I.N.A. funcionan a la vez.
+- Necesita el firmware 5.1.0 o posterior (comando `ALL?`).
+- El panel no tiene contraseña: úsalo solo en tu red de casa.

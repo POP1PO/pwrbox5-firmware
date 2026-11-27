@@ -6,14 +6,19 @@ Autor del puerto: Roberto Ferrando
 Hardware y firmware originales: David Allmon (davidallmon.com, PwrBox5)
 
 Habla con el Teensy LC por el puerto serie USB (protocolo de texto del
-firmware powerctl_teensy.ino v5) y expone un dispositivo "Switch" Alpaca
-que N.I.N.A. descubre automáticamente.
+firmware powerctl_teensy.ino v5) y:
+  - expone un dispositivo "Switch" Alpaca que N.I.N.A. descubre solo;
+  - sirve un panel web (http://localhost:11111/) con lecturas, puertos,
+    gráficas e historial, que funciona a la vez que N.I.N.A.
+
+Es el único programa que abre el puerto COM: lo mantiene abierto y vuelve a
+conectar solo si se pierde.
 
 Requisitos: Python 3.8+ y pyserial  (pip install pyserial)
 Uso:        python pwrbox5_alpaca.py --port COM5
 """
 import argparse
-import html
+import collections
 import json
 import os
 import re
@@ -25,11 +30,20 @@ from urllib.parse import urlparse, parse_qs
 
 import serial  # pyserial
 
-DRIVER_VERSION = "1.1.1"
-CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pwrbox5_config.json")
+DRIVER_VERSION = "2.0.0"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CONFIG_FILE = os.path.join(BASE_DIR, "pwrbox5_config.json")
+PANEL_FILE = os.path.join(BASE_DIR, "pwrbox5_panel.html")
 DEFAULT_CONFIG = {
     "port_names": [f"Puerto {i + 1}" for i in range(8)],
+    "ocultos": [],              # puertos que el panel no muestra (0-7)
+    "aviso_vin_min": 11.5,      # aviso de tensión baja en el panel (V)
 }
+
+POLL_S = 2.0                    # cada cuánto se lee la caja
+HIST_STEP_S = 5.0               # un punto de historial cada 5 s
+HIST_HOURS = 12                 # horas de historial en memoria
+VIN_PRESENT = 6.0               # por debajo: no hay 12 V conectados
 
 
 # --------------------------------------------------------------------------
@@ -104,6 +118,10 @@ class PwrBox:
             self.has_all = False
             return None
         self.has_all = True
+        # Corriente total = suma de las 8 salidas. El firmware suma también el
+        # canal 8 (consumo del Raspberry Pi), que en un montaje con Windows no
+        # tiene nada conectado y solo añade ruido (~0,2 A).
+        vals[14] = sum(c for c in vals[2:10] if c >= 0.035)
         self._snap, self._snap_t = vals, now
         return vals
 
@@ -123,6 +141,134 @@ class PwrBox:
         if not m:
             raise IOError(f"Respuesta no numérica a {text}: {v}")
         return float(m.group(0))
+
+
+# --------------------------------------------------------------------------
+# Servicio: lee la caja en segundo plano, guarda historial y sucesos
+# --------------------------------------------------------------------------
+class Monitor:
+    def __init__(self, box, cfg):
+        self.box = box
+        self.cfg = cfg
+        self.lock = threading.Lock()
+        self.estado = None              # última lectura completa
+        self.fw = None
+        self.error = None
+        self.hist = collections.deque(maxlen=int(HIST_HOURS * 3600 / HIST_STEP_S))
+        self.eventos = collections.deque(maxlen=200)
+        self.nina = False               # N.I.N.A. conectado por Alpaca
+        self._last_hist = 0.0
+        self._last_pah = 0.0
+        self._pah = [0.0] * 8
+        self._prev_state = None
+        self._vin_baja = False
+        self._sin_12v = None
+
+    def evento(self, texto, nivel="info"):
+        with self.lock:
+            self.eventos.append({"t": time.time(), "texto": texto, "nivel": nivel})
+        print(time.strftime("%H:%M:%S"), texto)
+
+    def nombre(self, i):
+        return self.cfg["port_names"][i]
+
+    # --- bucle ---
+    def run(self):
+        while True:
+            try:
+                if not self.box.connected:
+                    self.box.connect()
+                    self.fw = self.box.cmd("VER?")
+                    self.error = None
+                    self.evento(f"Conectado a {self.box.port_name} (firmware {self.fw})")
+                self._leer()
+            except Exception as e:
+                if self.error is None:
+                    self.evento(f"Sin conexión con {self.box.port_name}: {e}", "error")
+                self.error = str(e)
+                with self.lock:
+                    self.estado = None
+                self.box.disconnect()
+                time.sleep(5)
+                continue
+            time.sleep(POLL_S)
+
+    def _leer(self):
+        snap = self.box.snapshot()
+        if snap is None:
+            raise IOError("el firmware no tiene ALL? (hace falta la versión 5.1.0 o posterior)")
+        rnt = self.box.cmd("RNT?")
+        try:
+            h, m, sec = (int(x) for x in rnt.split(":"))
+            runtime = h * 3600 + m * 60 + sec
+        except ValueError:
+            runtime = None
+        now = time.time()
+        if now - self._last_pah > 10:
+            self._pah = [self.box.num(f"PAH?{i}") for i in range(8)]
+            self._last_pah = now
+        state, options = int(snap[0]), int(snap[1])
+        vin = snap[11]
+        est = {
+            "t": now, "state": state, "options": options,
+            "corrientes": snap[2:10], "vin": vin, "tmp": snap[12],
+            "aht": snap[13], "cur": snap[14], "runtime": runtime,
+            "pah": list(self._pah),
+        }
+        with self.lock:
+            self.estado = est
+        self._sucesos(est)
+        if now - self._last_hist >= HIST_STEP_S:
+            self._last_hist = now
+            with self.lock:
+                self.hist.append([round(now, 1), round(vin, 2), round(snap[14], 3),
+                                  round(snap[12], 1)] + [round(c, 3) for c in snap[2:10]])
+
+    def _sucesos(self, est):
+        st = est["state"]
+        if self._prev_state is not None and st != self._prev_state:
+            for i in range(8):
+                a, b = (self._prev_state >> i) & 1, (st >> i) & 1
+                if a != b:
+                    self.evento(f"{self.nombre(i)}: {'encendido' if b else 'apagado'}")
+        self._prev_state = st
+        vin = est["vin"]
+        sin = vin < VIN_PRESENT
+        if sin != self._sin_12v:
+            if self._sin_12v is not None or sin:
+                self.evento("Sin alimentación de 12 V" if sin else f"Alimentación de 12 V presente ({vin:.2f} V)",
+                            "aviso" if sin else "info")
+            self._sin_12v = sin
+        lim = float(self.cfg.get("aviso_vin_min", 11.5))
+        if not sin and vin < lim and not self._vin_baja:
+            self._vin_baja = True
+            self.evento(f"Tensión baja: {vin:.2f} V (aviso por debajo de {lim:.1f} V)", "aviso")
+        elif self._vin_baja and (sin or vin > lim + 0.2):
+            self._vin_baja = False
+
+    # --- para el panel ---
+    def resumen(self):
+        with self.lock:
+            est = dict(self.estado) if self.estado else None
+            ev = list(self.eventos)[-60:]
+        puertos = []
+        for i in range(8):
+            p = {"i": i, "nombre": self.nombre(i), "oculto": i in self.cfg.get("ocultos", [])}
+            if est:
+                p.update(on=bool((est["state"] >> i) & 1), auto=bool((est["options"] >> i) & 1),
+                         a=est["corrientes"][i], ah=est["pah"][i])
+            puertos.append(p)
+        return {
+            "conectado": est is not None, "puerto": self.box.port_name, "error": self.error,
+            "fw": self.fw, "driver": DRIVER_VERSION, "nina": self.nina,
+            "aviso_vin_min": self.cfg.get("aviso_vin_min", 11.5),
+            "lect": None if not est else {k: est[k] for k in ("vin", "cur", "aht", "tmp", "runtime")},
+            "puertos": puertos, "eventos": ev,
+        }
+
+    def historial(self, desde=0.0):
+        with self.lock:
+            return [p for p in self.hist if p[0] > desde]
 
 
 # --------------------------------------------------------------------------
@@ -160,7 +306,7 @@ server_tid = 0
 tid_lock = threading.Lock()
 
 
-def make_handler(box, switches, cfg, http_port):
+def make_handler(box, switches, cfg, http_port, mon):
     def idx(p):
         try:
             i = int(p["id"])
@@ -171,8 +317,10 @@ def make_handler(box, switches, cfg, http_port):
         return i
 
     def need_conn():
-        if not box.connected:
+        if not mon.nina:
             raise AlpacaError(NOT_CONNECTED, "Dispositivo no conectado")
+        if not box.connected:
+            raise AlpacaError(DRIVER_ERR, f"Sin conexión con la caja en {box.port_name}")
 
     def get_value(i):
         need_conn()
@@ -200,16 +348,16 @@ def make_handler(box, switches, cfg, http_port):
             raise AlpacaError(DRIVER_ERR, str(e))
 
     def set_connected(val):
-        if val:
-            try:
-                box.connect()
-            except Exception as e:
-                raise AlpacaError(DRIVER_ERR, f"No se pudo abrir {box.port_name}: {e}")
-        else:
-            box.disconnect()
+        # El puerto COM lo mantiene abierto el servicio; aquí solo se registra
+        # si N.I.N.A. está conectado.
+        if val and not box.connected:
+            raise AlpacaError(DRIVER_ERR, f"Sin conexión con la caja en {box.port_name}: {mon.error}")
+        if val != mon.nina:
+            mon.nina = val
+            mon.evento("N.I.N.A. conectado" if val else "N.I.N.A. desconectado")
 
     GET = {
-        "connected": lambda p: box.connected,
+        "connected": lambda p: mon.nina and box.connected,
         "connecting": lambda p: False,
         "name": lambda p: "PwrBox5",
         "description": lambda p: "PwrBox5 (Teensy LC) - David Allmon",
@@ -261,24 +409,6 @@ def make_handler(box, switches, cfg, http_port):
         rename(i, p.get("name", ""))
         save_cfg()
 
-    def setup_page(msg=""):
-        rows = "".join(
-            f"<tr><td>Puerto {i + 1}</td><td><input name='p{i}' maxlength='40' "
-            f"value='{html.escape(cfg['port_names'][i], quote=True)}'></td></tr>" for i in range(8))
-        return (f"""<html><head><meta charset='utf-8'><title>PwrBox5</title>
-<style>body{{font-family:Segoe UI,Arial;background:#1e2a33;color:#ddd;padding:20px}}
-input{{background:#2b3a45;color:#fff;border:1px solid #567;padding:6px;width:260px}}
-td{{padding:4px 10px}} button{{background:#2a8a6a;color:#fff;border:0;padding:8px 20px;margin-top:12px;cursor:pointer}}
-.ok{{color:#6f6}}</style></head><body>
-<h2>PwrBox5 Alpaca</h2>
-<p>Puerto serie: {html.escape(box.port_name)} &middot; conectado: {'sí' if box.connected else 'no'}</p>
-<h3>Nombres de los puertos</h3>
-<form method='post'><table>{rows}</table><button type='submit'>Guardar</button></form>
-<p class='ok'>{msg}</p>
-<p>Tras guardar, en N.I.N.A. desconecta y vuelve a conectar el Switch para ver los nombres nuevos.</p>
-<p style='color:#789;font-size:12px'>Driver {DRIVER_VERSION} &middot; Roberto Ferrando &middot; PwrBox5 de David Allmon</p>
-</body></html>""").encode("utf-8")
-
     PUT = {
         "connected": lambda p: set_connected(b(p, "connected")),
         "connect": lambda p: set_connected(True),
@@ -300,6 +430,65 @@ td{{padding:4px 10px}} button{{background:#2a8a6a;color:#fff;border:0;padding:8p
             self.end_headers()
             self.wfile.write(data)
 
+        def _raw(self, body, ctype, code=200):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json_body(self):
+            n = int(self.headers.get("Content-Length", 0) or 0)
+            try:
+                return json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+            except ValueError:
+                return {}
+
+        def _panel_api(self, path):
+            """API JSON del panel web (rutas /pwr/...)."""
+            try:
+                if self.command == "GET" and path == "/pwr/estado":
+                    return self._send(mon.resumen())
+                if self.command == "GET" and path == "/pwr/historial":
+                    q = parse_qs(urlparse(self.path).query)
+                    return self._send(mon.historial(float(q.get("desde", ["0"])[0])))
+                if self.command != "POST":
+                    return self._send({"error": "método no permitido"}, 405)
+                d = self._json_body()
+                if path in ("/pwr/puerto", "/pwr/auto"):
+                    i = int(d["i"])
+                    if not 0 <= i < 8:
+                        raise ValueError("puerto fuera de rango")
+                    on = 1 if d.get("on") else 0
+                    cmd = "PWR" if path == "/pwr/puerto" else "PWA"
+                    box.cmd(f"{cmd}#{i}:{on}")
+                    box.invalidate()
+                    if cmd == "PWA":
+                        mon.evento(f"{mon.nombre(i)}: arranque automático {'activado' if on else 'desactivado'}")
+                    return self._send({"ok": True})
+                if path == "/pwr/reset":
+                    box.cmd("CLR#")
+                    box.invalidate()
+                    mon._last_pah = 0
+                    mon.evento("Contadores puestos a cero (tiempo y amperios-hora)")
+                    return self._send({"ok": True})
+                if path == "/pwr/ajustes":
+                    for i, n in enumerate(d.get("nombres", [])[:8]):
+                        rename(i, str(n))
+                    if "ocultos" in d:
+                        cfg["ocultos"] = sorted({int(x) for x in d["ocultos"] if 0 <= int(x) < 8})
+                    if "aviso_vin_min" in d:
+                        cfg["aviso_vin_min"] = max(0.0, min(20.0, float(d["aviso_vin_min"])))
+                    save_cfg()
+                    mon.evento("Ajustes guardados")
+                    return self._send({"ok": True})
+                return self._send({"error": "no encontrado"}, 404)
+            except (KeyError, ValueError, TypeError) as e:
+                return self._send({"error": f"datos no válidos: {e}"}, 400)
+            except Exception as e:
+                return self._send({"error": str(e)}, 500)
+
         def _params(self):
             u = urlparse(self.path)
             q = parse_qs(u.query)
@@ -310,6 +499,20 @@ td{{padding:4px 10px}} button{{background:#2a8a6a;color:#fff;border:0;padding:8p
 
         def _handle(self, table):
             global server_tid
+            path = urlparse(self.path).path.lower().rstrip("/")
+
+            # --- Panel web ---
+            if path.startswith("/pwr/"):
+                return self._panel_api(path)
+            if path in ("", "/panel", "/setup", "/setup/v1/switch/0/setup") and self.command == "GET":
+                try:
+                    with open(PANEL_FILE, "rb") as fh:
+                        body = fh.read()
+                except OSError:
+                    body = ("<meta charset='utf-8'><p>No encuentro pwrbox5_panel.html: ponlo en la "
+                            "misma carpeta que pwrbox5_alpaca.py.</p>").encode("utf-8")
+                return self._raw(body, "text/html; charset=utf-8")
+
             path, p = self._params()
 
             # --- Management API ---
@@ -321,21 +524,6 @@ td{{padding:4px 10px}} button{{background:#2a8a6a;color:#fff;border:0;padding:8p
             if path == "/management/v1/configureddevices":
                 return self._send({"Value": [{"DeviceName": "PwrBox5", "DeviceType": "Switch", "DeviceNumber": 0,
                                               "UniqueID": "pwrbox5-rferrando-0001"}]})
-            if path in ("", "/", "/setup", "/setup/v1/switch/0/setup"):
-                msg = ""
-                if self.command == "POST":
-                    for i in range(8):
-                        if f"p{i}" in p:
-                            rename(i, p[f"p{i}"])
-                    save_cfg()
-                    msg = "Nombres guardados."
-                body = setup_page(msg)
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                return self.wfile.write(body)
-
             prefix = "/api/v1/switch/0/"
             if not path.startswith(prefix):
                 return self._send({"error": "not found"}, 404)
@@ -377,17 +565,24 @@ td{{padding:4px 10px}} button{{background:#2a8a6a;color:#fff;border:0;padding:8p
 
 
 class AlpacaHTTPServer(ThreadingHTTPServer):
-    """Servidor HTTP que no permite dos copias del driver en el mismo puerto.
+    """Servidor HTTP del driver.
 
-    En Windows, SO_REUSEADDR deja que dos procesos escuchen a la vez en el
-    mismo puerto, y solo uno de ellos tendría el puerto COM abierto."""
-    allow_reuse_address = False
+    En Windows no se activa SO_REUSEADDR: con él, dos copias del driver
+    podrían escuchar a la vez en el mismo puerto. En Linux sí, para poder
+    reiniciar enseguida. Además, main() comprueba antes si ya hay otra copia
+    respondiendo."""
+    allow_reuse_address = os.name != "nt"
     daemon_threads = True
 
-    def server_bind(self):
-        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):      # solo existe en Windows
-            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+
+def otra_copia_abierta(port):
+    """True si ya hay un driver PwrBox5 respondiendo en ese puerto."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/management/v1/description", timeout=1.5) as r:
+            return "PwrBox5" in r.read().decode("utf-8", "replace")
+    except Exception:
+        return False
 
 
 def discovery_responder(http_port):
@@ -400,6 +595,15 @@ def discovery_responder(http_port):
         data, addr = s.recvfrom(1024)
         if b"alpacadiscovery1" in data:
             s.sendto(reply, addr)
+
+
+def ip_local():
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))     # no envía nada: solo elige la interfaz
+            return s.getsockname()[0]
+    except OSError:
+        return None
 
 
 def main():
@@ -420,18 +624,35 @@ def main():
     names = list(cfg.get("port_names", []))
     cfg["port_names"] = (names + DEFAULT_CONFIG["port_names"])[:8]
     switches = build_switches(cfg)
+    mon = Monitor(box, cfg)
 
+    if otra_copia_abierta(args.http):
+        print(f"El driver PwrBox5 ya está abierto (responde en el puerto {args.http}).")
+        print(f"Usa esa ventana, o abre el panel: http://localhost:{args.http}/")
+        try:
+            input("Pulsa Intro para salir...")
+        except EOFError:
+            pass
+        return
     try:
-        srv = AlpacaHTTPServer(("0.0.0.0", args.http), make_handler(box, switches, cfg, args.http))
+        srv = AlpacaHTTPServer(("0.0.0.0", args.http), make_handler(box, switches, cfg, args.http, mon))
     except OSError:
         print(f"ERROR: el puerto {args.http} ya está en uso.")
         print("Probablemente el driver PwrBox5 ya está abierto en otra ventana: ciérrala")
         print("o usa esa. (También puedes elegir otro puerto con --http)")
-        input("Pulsa Intro para salir...")
+        try:
+            input("Pulsa Intro para salir...")
+        except EOFError:
+            pass
         return
     threading.Thread(target=discovery_responder, args=(args.http,), daemon=True).start()
-    print(f"PwrBox5 Alpaca escuchando en http://localhost:{args.http}  (Teensy en {args.port})")
-    print("Ctrl+C para salir.")
+    threading.Thread(target=mon.run, daemon=True).start()
+    print(f"PwrBox5 Control Center {DRIVER_VERSION} · Roberto Ferrando")
+    print(f"Panel:  http://localhost:{args.http}/   (Teensy en {args.port})")
+    ip = ip_local()
+    if ip:
+        print(f"Desde el móvil o la tablet (misma red): http://{ip}:{args.http}/")
+    print("N.I.N.A.: Equipo > Interruptor > PwrBox5 (Alpaca).  Ctrl+C para salir.")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

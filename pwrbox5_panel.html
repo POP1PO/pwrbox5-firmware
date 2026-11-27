@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PwrBox5 Control Center</title>
+<style>
+:root{ color-scheme:dark;
+  --bg:#0d1117; --card:#161c24; --borde:#2a3441; --texto:#e6edf3; --tenue:#9aa7b4;
+  --acento:#4cc2ff; --acento-txt:#0d1117; --aviso:#ff9f43; --error:#ff6b6b; --ok:#3fd17a;
+  --on-bg:#16283a; --pista:#3a4553;
+}
+html.noche{
+  --bg:#0a0000; --card:#170505; --borde:#3a1010; --texto:#ff8a80; --tenue:#d9645a;
+  --acento:#ff5a4f; --acento-txt:#0a0000; --aviso:#ffb199; --error:#ff3b30; --ok:#ff5a4f;
+  --on-bg:#220707; --pista:#4a1616;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--texto);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+.envoltura{max-width:1360px;margin:0 auto;padding:20px;display:flex;flex-direction:column;gap:18px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+h1{margin:0;font-size:24px;font-weight:700}
+h2{margin:0 0 12px;font-size:17px;font-weight:600}
+h3{margin:16px 0 8px;font-size:15px}
+.sub{margin:2px 0 0;font-size:13px;color:var(--tenue)}
+.fila{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pastilla{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:var(--card);border:1px solid var(--borde);font-size:13px}
+.punto{width:9px;height:9px;border-radius:50%;background:var(--tenue);flex:none}
+.punto.ok{background:var(--ok)}.punto.aviso{background:var(--aviso)}.punto.error{background:var(--error)}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--borde);background:transparent;cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--acento)}
+.btn.prim{background:var(--acento);color:var(--acento-txt);border-color:var(--acento)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.tarjeta{background:var(--card);border:1px solid var(--borde);border-radius:14px;padding:16px 18px}
+.aviso-banda{border-radius:12px;padding:12px 16px;border:1px solid var(--aviso);color:var(--aviso);font-size:14px}
+.aviso-banda.error{border-color:var(--error);color:var(--error)}
+.sensores{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.sensor .et{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--tenue)}
+.sensor .val{font-size:30px;font-weight:600;line-height:1.15}
+.sensor .val small{font-size:15px;color:var(--tenue);font-weight:500}
+.sensor .nota{font-size:12px;color:var(--tenue)}
+.sensor .nota.aviso{color:var(--aviso)}
+.columnas{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.col-ancha{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:18px}
+.col-estrecha{flex:1 1 330px;min-width:0;display:flex;flex-direction:column;gap:18px}
+.salidas{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.salida{border:1px solid var(--borde);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.salida.on{background:var(--on-bg);border-color:var(--acento)}
+.salida .cab{display:flex;justify-content:space-between;font-size:12px;color:var(--tenue)}
+.salida .nom{font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.salida .pie{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.salida .medida{font-size:22px;font-weight:600;line-height:1.1}
+.salida .medida small{font-size:13px;color:var(--tenue);font-weight:500}
+.salida .ah{font-size:12px;color:var(--tenue)}
+.salida .auto{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--tenue);cursor:pointer;min-height:32px;border-top:1px solid var(--borde);padding-top:8px}
+.salida .auto input{width:18px;height:18px;accent-color:var(--acento)}
+.interruptor{width:72px;height:44px;border-radius:999px;border:0;padding:4px;background:var(--pista);cursor:pointer;display:flex;justify-content:flex-start;flex:none}
+.interruptor[aria-pressed="true"]{background:var(--acento);justify-content:flex-end}
+.interruptor span{width:36px;height:36px;border-radius:50%;background:#fff;display:block}
+html.noche .interruptor span{background:#ff8a80}
+html.noche .interruptor[aria-pressed="true"] span{background:#2a0606}
+.interruptor:disabled{opacity:.45;cursor:not-allowed}
+.diag{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:6px 0;border-bottom:1px solid var(--borde)}
+.diag span:first-child{color:var(--tenue)}
+.diag span:last-child{text-align:right}
+.eventos{max-height:260px;overflow:auto;font-size:13px;display:flex;flex-direction:column;gap:4px}
+.eventos .error{color:var(--error)}.eventos .aviso{color:var(--aviso)}
+.leyenda{display:flex;gap:6px 14px;font-size:13px;color:var(--tenue);flex-wrap:wrap}
+.leyenda button{background:none;border:0;padding:4px 0;cursor:pointer;color:var(--tenue)}
+.leyenda button[aria-pressed="false"]{opacity:.4;text-decoration:line-through}
+.leyenda i{display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle}
+.grafica{position:relative}
+.grafica svg{display:block;width:100%;height:190px}
+.grafica .ejes{display:flex;justify-content:space-between;font-size:12px;color:var(--tenue)}
+.grafica .tip{position:absolute;top:4px;pointer-events:none;background:var(--bg);border:1px solid var(--borde);border-radius:8px;padding:6px 9px;font-size:12px;white-space:nowrap;display:none;z-index:2}
+.grafica .tip b{display:block;margin-bottom:2px}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12px;color:var(--tenue)}
+.campo{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.campo label{font-weight:600;font-size:14px}
+.campo .ayuda{font-size:12px;color:var(--tenue)}
+input[type=text],input[type=number],select{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--borde);background:var(--bg)}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--acento)}
+.rejilla-nombres{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:4px 16px}
+.nombre-canal{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:10px;align-items:end;min-width:0}
+.nombre-canal input[type=text]{width:100%;min-width:0}
+.nombre-canal .check{white-space:nowrap}
+.nombre-canal .campo{margin-bottom:8px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card);border:1px solid var(--borde);padding:12px 18px;border-radius:12px;max-width:90vw;display:none;z-index:9}
+.toast.vis{display:block}.toast.error{border-color:var(--error);color:var(--error)}
+[hidden]{display:none!important}
+@media (max-width:600px){.envoltura{padding:12px}h1{font-size:20px}.sensor .val{font-size:26px}}
+</style>
+</head>
+<body>
+<div class="envoltura">
+
+<header>
+  <div class="fila" style="gap:14px">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--acento)"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+    <div><h1>PwrBox5 Control Center</h1><p class="sub" id="subtitulo">PwrBox5 · Teensy LC</p></div>
+  </div>
+  <div class="fila">
+    <span class="pastilla"><span class="punto" id="pConexion"></span><span id="tConexion">Iniciando…</span></span>
+    <span class="pastilla"><span class="punto" id="pNina"></span><span id="tNina">N.I.N.A.</span></span>
+    <button class="btn" id="btnNoche" type="button" aria-pressed="false">Modo nocturno</button>
+    <button class="btn" id="btnVista" type="button">Ajustes</button>
+  </div>
+</header>
+
+<!-- ===================== PANEL ===================== -->
+<main id="vistaPanel">
+  <div style="display:flex;flex-direction:column;gap:18px">
+    <div class="aviso-banda error" id="bandaError" hidden></div>
+    <div class="aviso-banda" id="bandaSin12" hidden>Sin alimentación de 12 V: las salidas no dan corriente y las lecturas de corriente valen 0.</div>
+    <div class="aviso-banda" id="bandaBaja" hidden></div>
+
+    <section class="sensores" aria-label="Lecturas" id="sensores"></section>
+
+    <div class="columnas">
+      <div class="col-ancha">
+        <section class="tarjeta" aria-label="Salidas">
+          <div class="fila" style="justify-content:space-between;margin-bottom:12px">
+            <h2 style="margin:0">Salidas de 12 V</h2>
+            <div class="fila">
+              <button class="btn" type="button" id="btnTodoOn">Encender todo</button>
+              <button class="btn" type="button" id="btnTodoOff">Apagar todo</button>
+            </div>
+          </div>
+          <div class="salidas" id="salidas"></div>
+        </section>
+
+        <section class="tarjeta" aria-label="Historial">
+          <div class="fila" style="justify-content:space-between;margin-bottom:8px">
+            <h2 style="margin:0">Historial</h2>
+            <select id="selMinutos" aria-label="Periodo del historial">
+              <option value="15">15 min</option><option value="60" selected>1 h</option>
+              <option value="360">6 h</option><option value="720">12 h</option>
+            </select>
+          </div>
+          <h3 style="margin-top:4px">Tensión de entrada</h3>
+          <div class="grafica" id="gTension"></div>
+          <div class="fila" style="justify-content:space-between;margin-top:14px">
+            <h3 style="margin:0">Corriente</h3>
+            <div class="leyenda" id="leyenda"></div>
+          </div>
+          <div class="grafica" id="gCorriente"></div>
+        </section>
+      </div>
+
+      <div class="col-estrecha">
+        <section class="tarjeta" aria-label="Diagnóstico">
+          <h2>Diagnóstico</h2>
+          <div id="diag"></div>
+          <div class="fila" style="margin-top:14px">
+            <button class="btn" type="button" id="btnReset">Poner contadores a cero</button>
+          </div>
+          <p class="sub" style="margin-top:6px">Pone a cero el tiempo encendido y los amperios-hora, por ejemplo al empezar la noche.</p>
+          <h3>Sucesos</h3>
+          <div class="eventos" id="eventos"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- ===================== AJUSTES ===================== -->
+<main id="vistaAjustes" hidden>
+  <section class="tarjeta" style="max-width:960px;margin:0 auto">
+    <h2>Salidas</h2>
+    <p class="sub" style="margin-bottom:12px">El nombre se usa aquí y en N.I.N.A. (allí aparece al desconectar y volver a conectar el Switch). Las salidas ocultas solo desaparecen de este panel; en N.I.N.A. siguen todas.</p>
+    <div class="rejilla-nombres" id="ajNombres"></div>
+    <h2 style="margin-top:18px">Avisos</h2>
+    <div class="campo" style="max-width:320px">
+      <label for="ajVin">Avisar si la tensión baja de (V)</label>
+      <input type="number" id="ajVin" min="0" max="20" step="0.1">
+      <span class="ayuda">Para una batería de plomo de 12 V suele usarse 11,5 V.</span>
+    </div>
+    <div class="fila">
+      <button class="btn prim" type="button" id="ajGuardar">Guardar</button>
+      <button class="btn" type="button" id="ajCancelar">Cancelar</button>
+    </div>
+  </section>
+</main>
+
+<footer><span id="pieInfo"></span><span>PwrBox5 Control Center · Roberto Ferrando · PwrBox5 de David Allmon</span></footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const COLORES = ["#4cc2ff","#3fd17a","#ff9f43","#c9b3ff","#ff6b9a","#f5d76e","#5ce1e6","#ff8a5c"];
+const COLORES_NOCHE = ["#ff5a4f","#ff8a80","#d9645a","#ffb199","#c0392b","#ff7f73","#e85d52","#ffa59c"];
+let ultimo = null, hist = [], ultimoT = 0, ocultasLeyenda = new Set(), editando = false;
+
+/* ---------- utilidades ---------- */
+function esc(t){ return String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function fmt(n, d=1){ return n == null ? "—" : Number(n).toFixed(d).replace(".", ","); }
+function hora(t){ return new Date(t * 1000).toLocaleTimeString("es-ES", {hour:"2-digit", minute:"2-digit"}); }
+function duracion(s){
+  if (s == null) return "—";
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return h ? `${h} h ${String(m).padStart(2,"0")} min` : `${m} min`;
+}
+async function api(ruta, cuerpo){
+  const op = cuerpo === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(cuerpo)};
+  const r = await fetch(ruta, op);
+  const j = await r.json().catch(() => ({error:"Respuesta no válida"}));
+  if (!r.ok) throw new Error(j.error || ("Error " + r.status));
+  return j;
+}
+let tToast;
+function aviso(texto, error=false){
+  const t = $("toast"); t.textContent = texto; t.className = "toast vis" + (error ? " error" : "");
+  clearTimeout(tToast); tToast = setTimeout(() => t.className = "toast", 4000);
+}
+async function orden(ruta, cuerpo){
+  try { await api(ruta, cuerpo); setTimeout(refrescar, 300); }
+  catch(e){ aviso(e.message, true); refrescar(); }
+}
+const noche = () => document.documentElement.classList.contains("noche");
+const color = i => (noche() ? COLORES_NOCHE : COLORES)[i % 8];
+
+/* ---------- modo nocturno ---------- */
+function ponerNoche(on){
+  document.documentElement.classList.toggle("noche", on);
+  $("btnNoche").setAttribute("aria-pressed", on);
+  $("btnNoche").textContent = on ? "Modo normal" : "Modo nocturno";
+  try { localStorage.setItem("pwrbox5_noche", on ? "1" : "0"); } catch(e){}
+  pintarLeyenda(); pintarGraficas();
+}
+$("btnNoche").onclick = () => ponerNoche(!noche());
+
+/* ---------- vistas ---------- */
+function mostrar(v){
+  $("vistaPanel").hidden = v !== "panel"; $("vistaAjustes").hidden = v !== "ajustes";
+  $("btnVista").textContent = v === "ajustes" ? "Panel" : "Ajustes";
+  editando = v === "ajustes";
+  if (editando) abrirAjustes();
+}
+function enrutar(){ mostrar(location.hash === "#ajustes" ? "ajustes" : "panel"); }
+$("btnVista").onclick = () => { location.hash = $("vistaAjustes").hidden ? "ajustes" : "panel"; };
+window.addEventListener("hashchange", enrutar);
+
+/* ---------- panel ---------- */
+function tarjetaSensor(et, val, ud, nota, clase=""){
+  return `<div class="tarjeta sensor"><div class="et">${esc(et)}</div><div class="val">${val}<small> ${esc(ud)}</small></div><div class="nota ${clase}">${esc(nota)}</div></div>`;
+}
+function pintarPanel(e){
+  const l = e.lect, con = e.conectado;
+  const sin12 = con && l.vin < 6, baja = con && !sin12 && l.vin < e.aviso_vin_min;
+  $("bandaError").hidden = con; $("bandaError").textContent = `Sin conexión con la caja en ${e.puerto}${e.error ? ": " + e.error : ""}. Se reintenta cada 5 s.`;
+  $("bandaSin12").hidden = !sin12;
+  $("bandaBaja").hidden = !baja; $("bandaBaja").textContent = baja ? `Tensión baja: ${fmt(l.vin, 2)} V (aviso por debajo de ${fmt(e.aviso_vin_min, 1)} V).` : "";
+  $("subtitulo").textContent = "PwrBox5 · Teensy LC" + (e.fw ? " · firmware " + e.fw : "");
+
+  const vis = e.puertos.filter(p => !p.oculto);
+  const encendidas = con ? e.puertos.filter(p => p.on).length : 0;
+  $("sensores").innerHTML =
+    tarjetaSensor("Tensión de entrada", con ? fmt(l.vin, 2) : "—", "V",
+      !con ? "" : sin12 ? "Sin 12 V" : baja ? "Baja" : "Correcta", sin12 || baja ? "aviso" : "") +
+    tarjetaSensor("Corriente total", con ? fmt(l.cur, 2) : "—", "A", con ? `${encendidas} de 8 salidas encendidas` : "") +
+    tarjetaSensor("Consumo", con ? fmt(l.aht, 2) : "—", "Ah", "Desde la última puesta a cero") +
+    tarjetaSensor("Tiempo encendido", con ? duracion(l.runtime) : "—", "", "Desde el arranque o la puesta a cero") +
+    tarjetaSensor("Temperatura", con ? fmt(l.tmp, 1) : "—", "°C", "Microcontrolador Teensy");
+
+  $("salidas").innerHTML = vis.map(p => {
+    const on = con && p.on;
+    return `<div class="salida ${on ? "on" : ""}">
+      <div class="cab"><span>Salida ${p.i + 1} · 12 V</span><span>${con ? (on ? "ENCENDIDA" : "apagada") : "—"}</span></div>
+      <span class="nom">${esc(p.nombre)}</span>
+      <div class="pie">
+        <div><div class="medida">${con ? fmt(p.a, 2) : "—"}<small> A</small></div><div class="ah">${con ? fmt(p.ah, 2) + " Ah" : ""}</div></div>
+        <button class="interruptor" type="button" data-salida="${p.i}" aria-pressed="${on}" aria-label="${on ? "Apagar" : "Encender"} ${esc(p.nombre)}" ${con ? "" : "disabled"}><span></span></button>
+      </div>
+      <label class="auto"><input type="checkbox" data-auto="${p.i}" ${con && p.auto ? "checked" : ""} ${con ? "" : "disabled"}> Encender al arrancar la caja</label>
+    </div>`;
+  }).join("") || '<p class="sub">Todas las salidas están ocultas (Ajustes).</p>';
+  $("btnTodoOn").disabled = $("btnTodoOff").disabled = $("btnReset").disabled = !con;
+
+  $("diag").innerHTML = [
+    ["Estado", con ? "Conectado" : "Sin conexión"], ["Puerto", e.puerto],
+    ["Firmware", e.fw || "—"], ["Driver", e.driver],
+    ["N.I.N.A.", e.nina ? "conectado (Alpaca)" : "sin conectar"],
+  ].map(([k,v]) => `<div class="diag"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join("");
+
+  $("eventos").innerHTML = e.eventos.slice().reverse().map(x =>
+    `<div class="${esc(x.nivel)}">${new Date(x.t*1000).toLocaleTimeString("es-ES")} · ${esc(x.texto)}</div>`).join("") || '<span class="sub">Sin sucesos</span>';
+  pintarCabecera(e);
+}
+function pintarCabecera(e){
+  $("pConexion").className = "punto " + (e.conectado ? "ok" : "error");
+  $("tConexion").textContent = e.conectado ? e.puerto + " · conectado" : "Sin conexión";
+  $("pNina").className = "punto " + (e.nina ? "ok" : "");
+  $("tNina").textContent = e.nina ? "N.I.N.A. conectado" : "N.I.N.A. sin conectar";
+}
+$("salidas").addEventListener("click", ev => {
+  const b = ev.target.closest("[data-salida]"); if (!b || b.disabled) return;
+  const i = +b.dataset.salida, on = b.getAttribute("aria-pressed") !== "true";
+  const nom = ultimo.puertos[i].nombre;
+  if (!on && !confirm(`¿Apagar «${nom}»?`)) return;
+  orden("/pwr/puerto", {i, on});
+});
+$("salidas").addEventListener("change", ev => {
+  const c = ev.target.closest("[data-auto]"); if (!c) return;
+  orden("/pwr/auto", {i: +c.dataset.auto, on: c.checked});
+});
+async function todas(on){
+  if (!on && !confirm("¿Apagar todas las salidas? Se apagará todo lo conectado a la caja.")) return;
+  try { for (let i = 0; i < 8; i++) await api("/pwr/puerto", {i, on}); }
+  catch(e){ aviso(e.message, true); }
+  refrescar();
+}
+$("btnTodoOn").onclick = () => todas(true);
+$("btnTodoOff").onclick = () => todas(false);
+$("btnReset").onclick = () => { if (confirm("¿Poner a cero el tiempo encendido y los amperios-hora?")) orden("/pwr/reset", {}); };
+
+/* ---------- gráficas ---------- */
+function grafica(dest, series, unidad, dec){
+  const cont = $(dest), W = 600, H = 180;
+  const desde = Date.now() / 1000 - (+$("selMinutos").value) * 60;
+  const pts = hist.filter(p => p[0] >= desde);
+  const act = series.filter(s => !s.oculta);
+  const vals = act.flatMap(s => pts.map(p => p[s.k]));
+  if (pts.length < 2 || !vals.length){
+    cont.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><text x="300" y="95" text-anchor="middle" fill="currentColor" font-size="14">Recogiendo datos…</text></svg>`;
+    return;
+  }
+  let mn = Math.min(...vals), mx = Math.max(...vals);
+  if (unidad === "A") mn = 0;
+  if (mx - mn < (unidad === "V" ? 0.5 : 0.1)){ const c = (mx + mn) / 2, r = unidad === "V" ? 0.25 : 0.05; mn = Math.max(unidad === "A" ? 0 : -1e9, c - r); mx = c + r; }
+  const marg = (mx - mn) * 0.08; if (unidad !== "A") mn = Math.max(0, mn - marg); mx += marg;
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+  const x = t => ((t - t0) / Math.max(1, t1 - t0)) * W, y = v => H - 8 - ((v - mn) / (mx - mn)) * (H - 16);
+  let svg = [0.25, 0.5, 0.75].map(f => `<line x1="0" y1="${H*f}" x2="${W}" y2="${H*f}" stroke="var(--borde)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join("");
+  for (const s of act){
+    const linea = pts.map(p => x(p[0]).toFixed(1) + "," + y(p[s.k]).toFixed(1)).join(" ");
+    svg += `<polyline points="${linea}" fill="none" stroke="${s.color}" stroke-width="${s.grueso ? 2.8 : 2}" vector-effect="non-scaling-stroke"/>`;
+  }
+  svg += `<line class="cursor" x1="0" y1="0" x2="0" y2="${H}" stroke="var(--tenue)" stroke-width="1" vector-effect="non-scaling-stroke" visibility="hidden"/>`;
+  cont.innerHTML = `<div class="tip"></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Gráfica de ${unidad === "V" ? "tensión" : "corriente"}">${svg}</svg>
+    <div class="ejes"><span>${hora(t0)}</span><span>${fmt(mn, dec)} – ${fmt(mx, dec)} ${unidad}</span><span>${hora(t1)}</span></div>`;
+  const el = cont.querySelector("svg"), tip = cont.querySelector(".tip"), cur = cont.querySelector(".cursor");
+  el.onpointermove = ev => {
+    const r = el.getBoundingClientRect(), f = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+    const t = t0 + f * (t1 - t0);
+    let p = pts[0]; for (const q of pts){ if (Math.abs(q[0] - t) < Math.abs(p[0] - t)) p = q; }
+    cur.setAttribute("x1", x(p[0])); cur.setAttribute("x2", x(p[0])); cur.setAttribute("visibility", "visible");
+    tip.innerHTML = `<b>${new Date(p[0]*1000).toLocaleTimeString("es-ES")}</b>` +
+      act.map(s => `<span style="color:${s.color}">●</span> ${esc(s.nombre)}: ${fmt(p[s.k], dec)} ${unidad}`).join("<br>");
+    tip.style.display = "block";
+    const px = (x(p[0]) / W) * r.width;
+    tip.style.left = Math.min(r.width - tip.offsetWidth, Math.max(0, px + 12)) + "px";
+  };
+  el.onpointerleave = () => { tip.style.display = "none"; cur.setAttribute("visibility", "hidden"); };
+}
+function seriesCorriente(){
+  const s = [{k: 2, nombre: "Total", color: noche() ? "#ffffff" : "#e6edf3", grueso: true, id: "total"}];
+  if (ultimo) ultimo.puertos.filter(p => !p.oculto).forEach(p =>
+    s.push({k: 4 + p.i, nombre: p.nombre, color: color(p.i), id: "p" + p.i}));
+  s.forEach(x => x.oculta = ocultasLeyenda.has(x.id));
+  return s;
+}
+function pintarLeyenda(){
+  $("leyenda").innerHTML = seriesCorriente().map(s =>
+    `<button type="button" data-serie="${s.id}" aria-pressed="${!s.oculta}"><i style="background:${s.color}"></i>${esc(s.nombre)}</button>`).join("");
+}
+$("leyenda").addEventListener("click", ev => {
+  const b = ev.target.closest("[data-serie]"); if (!b) return;
+  const id = b.dataset.serie; ocultasLeyenda.has(id) ? ocultasLeyenda.delete(id) : ocultasLeyenda.add(id);
+  try { localStorage.setItem("pwrbox5_leyenda", JSON.stringify([...ocultasLeyenda])); } catch(e){}
+  pintarLeyenda(); pintarGraficas();
+});
+function pintarGraficas(){
+  if ($("vistaPanel").hidden) return;
+  grafica("gTension", [{k: 1, nombre: "Tensión", color: "var(--acento)", grueso: true}], "V", 2);
+  grafica("gCorriente", seriesCorriente(), "A", 2);
+}
+$("selMinutos").onchange = () => { try { localStorage.setItem("pwrbox5_min", $("selMinutos").value); } catch(e){} pintarGraficas(); };
+
+async function cargarHistorial(){
+  try {
+    const nuevos = await api("/pwr/historial?desde=" + ultimoT);
+    if (nuevos.length){ hist = hist.concat(nuevos); ultimoT = nuevos[nuevos.length - 1][0]; }
+    const limite = Date.now() / 1000 - 12 * 3600;
+    if (hist.length && hist[0][0] < limite) hist = hist.filter(p => p[0] >= limite);
+    pintarGraficas();
+  } catch(e){}
+}
+
+/* ---------- ajustes ---------- */
+function abrirAjustes(){
+  if (!ultimo) return;
+  $("ajNombres").innerHTML = ultimo.puertos.map(p => `<div class="nombre-canal">
+    <div class="campo"><label for="ajN${p.i}">Salida ${p.i + 1}</label><input type="text" id="ajN${p.i}" maxlength="40" value="${esc(p.nombre)}"></div>
+    <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ajV${p.i}" ${p.oculto ? "" : "checked"}> Visible</label></div>`).join("");
+  $("ajVin").value = ultimo.aviso_vin_min;
+}
+$("ajCancelar").onclick = () => location.hash = "panel";
+$("ajGuardar").onclick = async () => {
+  const nombres = [], ocultos = [];
+  for (let i = 0; i < 8; i++){ nombres.push($("ajN"+i).value.trim() || `Puerto ${i + 1}`); if (!$("ajV"+i).checked) ocultos.push(i); }
+  const v = parseFloat(String($("ajVin").value).replace(",", "."));
+  try {
+    await api("/pwr/ajustes", {nombres, ocultos, aviso_vin_min: isNaN(v) ? 11.5 : v});
+    aviso("Guardado. En N.I.N.A., desconecta y vuelve a conectar el Switch para ver los nombres nuevos.");
+    await refrescar(); pintarLeyenda(); location.hash = "panel";
+  } catch(e){ aviso(e.message, true); }
+};
+
+/* ---------- bucle ---------- */
+async function refrescar(){
+  try {
+    const primera = !ultimo;
+    ultimo = await api("/pwr/estado");
+    if (primera) pintarLeyenda();
+    if (!$("vistaPanel").hidden) pintarPanel(ultimo); else pintarCabecera(ultimo);
+    $("pieInfo").textContent = "Driver " + ultimo.driver;
+  } catch(e){
+    $("pConexion").className = "punto error"; $("tConexion").textContent = "Programa cerrado";
+  }
+}
+try { ocultasLeyenda = new Set(JSON.parse(localStorage.getItem("pwrbox5_leyenda") || "[]")); } catch(e){}
+try { const m = localStorage.getItem("pwrbox5_min"); if (m) $("selMinutos").value = m; } catch(e){}
+try { ponerNoche(localStorage.getItem("pwrbox5_noche") === "1"); } catch(e){ ponerNoche(false); }
+(async () => {
+  await refrescar(); enrutar(); await cargarHistorial();
+  setInterval(refrescar, 2000);
+  setInterval(cargarHistorial, 5000);
+  window.addEventListener("resize", pintarGraficas);
+})();
+</script>
+</body>
+</html>
