@@ -1,0 +1,37 @@
+# Compila el firmware de la PwrBox5 para Teensy LC y deja el .hex descargable
+# en la pestaña "Actions" del repositorio.
+name: Compilar firmware PwrBox5
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar arduino-cli
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Instalar el soporte de Teensy y las librerías
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://www.pjrc.com/teensy/package_teensy_index.json
+          arduino-cli core update-index
+          arduino-cli core install teensy:avr
+          arduino-cli lib update-index
+          arduino-cli lib install "SparkFun External EEPROM Arduino Library"
+          arduino-cli lib install "InternalTemperature"
+
+      - name: Compilar para Teensy LC
+        run: |
+          arduino-cli compile --fqbn teensy:avr:teensyLC --warnings default \
+            --output-dir build pwrctl_teensy
+
+      - name: Publicar el .hex
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-pwrbox5-teensyLC
+          path: build/*.hex
