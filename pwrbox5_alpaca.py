@@ -25,7 +25,7 @@ from urllib.parse import urlparse, parse_qs
 
 import serial  # pyserial
 
-DRIVER_VERSION = "1.2.0"
+DRIVER_VERSION = "1.1.1"
 CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pwrbox5_config.json")
 DEFAULT_CONFIG = {
     "port_names": [f"Puerto {i + 1}" for i in range(8)],
@@ -137,13 +137,8 @@ def build_switches(cfg):
     for i in range(8):
         sw.append(dict(name=f"Corriente {cfg['port_names'][i]} (A)", desc=f"Corriente puerto {i + 1}",
                        write=False, min=0, max=20, step=0.01, get=f"PWC?{i}", all=2 + i))
-    # Potencia (W = tensión de entrada x corriente), calculada en el driver
-    for i in range(8):
-        sw.append(dict(name=f"Potencia {cfg['port_names'][i]} (W)", desc=f"Potencia puerto {i + 1}",
-                       write=False, min=0, max=300, step=0.1, watt=i))
     sw += [
         dict(name="Corriente total (A)", desc="Corriente total", write=False, min=0, max=40, step=0.01, get="CUR?", all=14),
-        dict(name="Potencia total (W)", desc="Potencia total", write=False, min=0, max=600, step=0.1, watt="total"),
         dict(name="Tensión entrada (V)", desc="Tensión de entrada", write=False, min=0, max=20, step=0.01, get="VIN?", all=11),
         dict(name="Amperios-hora total", desc="Ah acumulados", write=False, min=0, max=10000, step=0.01, get="AHT?", all=13),
         dict(name="Temperatura CPU (°C)", desc="Temperatura del Teensy", write=False, min=-40, max=125, step=0.1, get="TMP?", all=12),
@@ -184,15 +179,6 @@ def make_handler(box, switches, cfg, http_port):
         s = switches[i]
         try:
             snap = box.snapshot()
-            if "watt" in s:
-                w = s["watt"]
-                if snap is not None:
-                    vin = snap[11]
-                    amps = snap[14] if w == "total" else snap[2 + w]
-                else:
-                    vin = box.num("VIN?")
-                    amps = box.num("CUR?" if w == "total" else f"PWC?{w}")
-                return round(vin * amps, 1)
             if snap is not None:
                 if "bit" in s:
                     return float((int(snap[0]) >> s["bit"]) & 1)
@@ -263,7 +249,6 @@ def make_handler(box, switches, cfg, http_port):
         switches[i]["name"] = name
         switches[i]["desc"] = f"Salida 12V {i + 1}"
         switches[8 + i]["name"] = f"Corriente {name} (A)"
-        switches[16 + i]["name"] = f"Potencia {name} (W)"
 
     def save_cfg():
         with open(CONFIG_FILE, "w", encoding="utf-8") as fh:
