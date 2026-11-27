@@ -1,5 +1,5 @@
-# Compila el firmware de la PwrBox5 para Teensy LC y deja el .hex descargable
-# en la pestaña "Actions" del repositorio.
+# Compila el firmware de la PwrBox5 para Teensy LC y publica el .hex
+# en la sección "Releases" del repositorio.
 name: Compilar firmware PwrBox5
 
 on:
@@ -9,6 +9,8 @@ on:
 jobs:
   compilar:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -34,9 +36,14 @@ jobs:
             --build-path build pwrctl_teensy || true
           ls -l build/*.hex
 
-      - name: Publicar el .hex
-        uses: actions/upload-artifact@v4
-        with:
-          name: firmware-pwrbox5-teensyLC
-          path: build/*.hex
-          if-no-files-found: error
+      - name: Publicar el .hex en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Se publica como "release" (no ocupa el cupo de artefactos de
+          # Actions). Siempre se sustituye la anterior.
+          gh release delete firmware-ultimo --cleanup-tag --yes || true
+          gh release create firmware-ultimo build/pwrctl_teensy.ino.hex \
+            --target "$GITHUB_SHA" \
+            --title "Firmware PwrBox5 (compilación ${GITHUB_RUN_NUMBER})" \
+            --notes "Firmware para Teensy LC compilado automáticamente desde ${GITHUB_SHA::7}. Cárgalo con programador_teensy.html."
