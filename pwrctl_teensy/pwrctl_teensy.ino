@@ -169,6 +169,21 @@ bool    cmd_overflow = false;
 char    rsp_buffer[RSP_BUFFER_SIZE];
 
 /******************************************************************************
+ * Salida estándar de la libc
+ *
+ * Con el núcleo Teensy 1.62 (gcc 15) el Teensy LC no define _write, y alguna
+ * parte de la libc la necesita al enlazar. Se envía al USB serie.
+ *****************************************************************************/
+
+extern "C" int _write(int fd, const char *buf, int len) {
+    if ((fd == 1 || fd == 2) && buf && len > 0) {
+        Serial.write((const uint8_t *)buf, (size_t)len);
+        return len;
+    }
+    return -1;
+}
+
+/******************************************************************************
  * Utilidades de respuesta
  *****************************************************************************/
 
