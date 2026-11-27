@@ -25,7 +25,7 @@ from urllib.parse import urlparse, parse_qs
 
 import serial  # pyserial
 
-DRIVER_VERSION = "1.1.0"
+DRIVER_VERSION = "1.1.1"
 CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pwrbox5_config.json")
 DEFAULT_CONFIG = {
     "port_names": [f"Puerto {i + 1}" for i in range(8)],
@@ -376,6 +376,20 @@ td{{padding:4px 10px}} button{{background:#2a8a6a;color:#fff;border:0;padding:8p
     return Handler
 
 
+class AlpacaHTTPServer(ThreadingHTTPServer):
+    """Servidor HTTP que no permite dos copias del driver en el mismo puerto.
+
+    En Windows, SO_REUSEADDR deja que dos procesos escuchen a la vez en el
+    mismo puerto, y solo uno de ellos tendría el puerto COM abierto."""
+    allow_reuse_address = False
+    daemon_threads = True
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):      # solo existe en Windows
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def discovery_responder(http_port):
     """Responde a la búsqueda automática de dispositivos Alpaca (UDP 32227)."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -407,8 +421,15 @@ def main():
     cfg["port_names"] = (names + DEFAULT_CONFIG["port_names"])[:8]
     switches = build_switches(cfg)
 
+    try:
+        srv = AlpacaHTTPServer(("0.0.0.0", args.http), make_handler(box, switches, cfg, args.http))
+    except OSError:
+        print(f"ERROR: el puerto {args.http} ya está en uso.")
+        print("Probablemente el driver PwrBox5 ya está abierto en otra ventana: ciérrala")
+        print("o usa esa. (También puedes elegir otro puerto con --http)")
+        input("Pulsa Intro para salir...")
+        return
     threading.Thread(target=discovery_responder, args=(args.http,), daemon=True).start()
-    srv = ThreadingHTTPServer(("0.0.0.0", args.http), make_handler(box, switches, cfg, args.http))
     print(f"PwrBox5 Alpaca escuchando en http://localhost:{args.http}  (Teensy en {args.port})")
     print("Ctrl+C para salir.")
     try:
