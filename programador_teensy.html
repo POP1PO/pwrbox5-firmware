@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Programador Teensy LC · PwrBox5</title>
+<style>
+  :root { --bg:#1b252d; --panel:#24323c; --line:#35505f; --txt:#dfe7ec; --mute:#8aa0ad; --acc:#2a9d78; --err:#e05a5a; --warn:#e0b04a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--txt); }
+  main { max-width:760px; margin:0 auto; padding:28px 20px 40px; }
+  h1 { font-size:22px; margin:0 0 4px; font-weight:600; }
+  .sub { color:var(--mute); margin:0 0 22px; font-size:14px; }
+  .step { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:14px; }
+  .step h2 { font-size:16px; margin:0 0 8px; display:flex; gap:10px; align-items:center; }
+  .num { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:50%; background:var(--acc); color:#fff; font-size:13px; }
+  .step p { margin:6px 0; color:var(--mute); font-size:14px; line-height:1.45; }
+  button { background:var(--acc); color:#fff; border:0; border-radius:6px; padding:9px 18px; font-size:14px; cursor:pointer; margin-top:8px; }
+  button:disabled { background:#3d4f5a; color:#8293a0; cursor:not-allowed; }
+  #drop { border:2px dashed var(--line); border-radius:8px; padding:18px; text-align:center; color:var(--mute); cursor:pointer; margin-top:8px; }
+  #drop.over { border-color:var(--acc); color:var(--txt); }
+  #fileinfo { margin-top:8px; font-size:14px; }
+  progress { width:100%; height:16px; margin-top:10px; accent-color:var(--acc); }
+  #log { background:#111a20; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font:12.5px/1.5 Consolas,monospace; height:190px; overflow:auto; white-space:pre-wrap; }
+  .ok { color:#6fd39f; } .e { color:var(--err); } .w { color:var(--warn); }
+  #nosupport { display:none; background:#4a2a2a; border:1px solid var(--err); border-radius:8px; padding:12px 14px; margin-bottom:14px; }
+  footer { color:#5f7480; font-size:12px; margin-top:20px; text-align:center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Programador Teensy LC</h1>
+  <p class="sub">Carga un firmware (.hex) en el Teensy LC de la PwrBox5 sin Arduino IDE. Funciona en Chrome o Edge para escritorio.</p>
+
+  <div id="nosupport">Este navegador no permite acceder al USB (WebHID). Abre esta página con <b>Google Chrome</b> o <b>Microsoft Edge</b>. En Brave estas funciones suelen estar desactivadas.</div>
+
+  <div class="step">
+    <h2><span class="num">1</span>Elige el firmware</h2>
+    <p>El archivo <code>pwrctl_teensy.ino.hex</code> compilado para Teensy LC.</p>
+    <div id="drop">Arrastra aquí el .hex o haz clic para buscarlo</div>
+    <input type="file" id="file" accept=".hex" hidden>
+    <div id="fileinfo"></div>
+  </div>
+
+  <div class="step">
+    <h2><span class="num">2</span>Pon el Teensy en modo programación</h2>
+    <p>Antes, <b>cierra el driver PwrBox5</b> y cualquier programa que use su puerto COM (N.I.N.A. desconectado).</p>
+    <p>Pulsa el botón y elige el Teensy en la lista. El LED se queda quieto y el puerto COM desaparece: es normal.
+       Si no funciona, pulsa el botoncito blanco del propio Teensy.</p>
+    <button id="btnBoot">Poner en modo programación</button>
+  </div>
+
+  <div class="step">
+    <h2><span class="num">3</span>Programa</h2>
+    <p>Pulsa el botón y elige <b>“Teensy HalfKay”</b> (o “HID-compliant device”) en la lista. No desconectes el cable hasta que acabe.</p>
+    <button id="btnFlash" disabled>Programar el Teensy</button>
+    <progress id="prog" value="0" max="100"></progress>
+  </div>
+
+  <div id="log"></div>
+  <footer>Roberto Ferrando · PwrBox5 de David Allmon</footer>
+</main>
+
+<script>
+"use strict";
+// ---- Teensy LC (MKL26Z64) en el cargador HalfKay de PJRC ----
+const TEENSY_VID   = 0x16C0;
+const HALFKAY_PID  = 0x0478;
+const CODE_SIZE    = 63488;   // memoria de programa del Teensy LC
+const BLOCK_SIZE   = 512;     // tamaño de bloque de escritura
+const HEADER_SIZE  = 64;      // cabecera del paquete para bloques de 512
+
+const logEl = document.getElementById("log");
+const prog  = document.getElementById("prog");
+const btnBoot  = document.getElementById("btnBoot");
+const btnFlash = document.getElementById("btnFlash");
+let image = null;   // Uint8Array con la memoria a escribir
+
+function log(msg, cls) {
+  const line = document.createElement("div");
+  if (cls) line.className = cls;
+  line.textContent = msg;
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+if (!("hid" in navigator)) {
+  document.getElementById("nosupport").style.display = "block";
+  btnFlash.disabled = true;
+}
+if (!("serial" in navigator)) {
+  btnBoot.disabled = true;
+  btnBoot.title = "Este navegador no tiene Web Serial: usa el botón del Teensy";
+}
+
+// ---------------------------------------------------------------------------
+// Lectura del archivo Intel HEX
+// ---------------------------------------------------------------------------
+function parseHex(text) {
+  const mem = new Uint8Array(CODE_SIZE).fill(0xFF);
+  let base = 0, bytes = 0, maxAddr = 0, eof = false;
+  const lines = text.split(/\r?\n/);
+  for (let n = 0; n < lines.length; n++) {
+    const l = lines[n].trim();
+    if (!l) continue;
+    if (l[0] !== ":" || l.length < 11 || (l.length - 1) % 2) throw new Error(`Línea ${n + 1}: formato no válido`);
+    const rec = [];
+    for (let i = 1; i < l.length; i += 2) {
+      const b = parseInt(l.substr(i, 2), 16);
+      if (Number.isNaN(b)) throw new Error(`Línea ${n + 1}: carácter no hexadecimal`);
+      rec.push(b);
+    }
+    const len = rec[0];
+    if (rec.length !== len + 5) throw new Error(`Línea ${n + 1}: longitud incorrecta`);
+    if (rec.reduce((a, b) => (a + b) & 0xFF, 0) !== 0) throw new Error(`Línea ${n + 1}: suma de control incorrecta`);
+    const addr = (rec[1] << 8) | rec[2], type = rec[3], data = rec.slice(4, 4 + len);
+    if (type === 0x00) {
+      const a = base + addr;
+      if (a + len > CODE_SIZE) throw new Error(`El programa no cabe en el Teensy LC (dirección 0x${(a + len).toString(16)}). ¿Está compilado para otro Teensy?`);
+      mem.set(data, a);
+      bytes += len;
+      maxAddr = Math.max(maxAddr, a + len);
+    } else if (type === 0x01) { eof = true; break; }
+    else if (type === 0x02) { base = ((data[0] << 8) | data[1]) << 4; }
+    else if (type === 0x04) { base = ((data[0] << 8) | data[1]) << 16; }
+    // 0x03 y 0x05 (dirección de inicio) no se usan
+  }
+  if (!eof) throw new Error("El archivo está incompleto (falta el registro final)");
+  if (!bytes) throw new Error("El archivo no contiene datos");
+  return { mem, bytes, maxAddr };
+}
+
+async function loadFile(file) {
+  try {
+    const { mem, bytes, maxAddr } = parseHex(await file.text());
+    image = mem;
+    document.getElementById("fileinfo").innerHTML =
+      `<span class="ok">✔ ${file.name}</span> · ${bytes.toLocaleString("es")} bytes · ${(100 * maxAddr / CODE_SIZE).toFixed(0)} % de la memoria`;
+    log(`Firmware cargado: ${file.name} (${bytes} bytes)`, "ok");
+    btnFlash.disabled = !("hid" in navigator);
+  } catch (e) {
+    image = null;
+    btnFlash.disabled = true;
+    document.getElementById("fileinfo").innerHTML = `<span class="e">✖ ${e.message}</span>`;
+    log("Error en el archivo: " + e.message, "e");
+  }
+}
+
+const drop = document.getElementById("drop"), input = document.getElementById("file");
+drop.onclick = () => input.click();
+input.onchange = () => input.files[0] && loadFile(input.files[0]);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); e.dataTransfer.files[0] && loadFile(e.dataTransfer.files[0]); };
+
+// ---------------------------------------------------------------------------
+// Paso 2: reinicio al cargador abriendo el puerto serie a 134 baudios
+// (Teensyduino lo interpreta como petición de entrar en modo programación)
+// ---------------------------------------------------------------------------
+btnBoot.onclick = async () => {
+  try {
+    const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: TEENSY_VID }] });
+    await port.open({ baudRate: 134 });
+    await sleep(300);
+    try { await port.close(); } catch (_) { /* el Teensy ya se ha reiniciado */ }
+    log("Petición enviada. El Teensy debería estar ya en modo programación.", "ok");
+  } catch (e) {
+    if (e.name === "NotFoundError") log("No se eligió ningún puerto.", "w");
+    else if (e.name === "InvalidStateError" || /open|busy|access/i.test(e.message))
+      log("No se pudo abrir el puerto: ¿sigue abierto el driver PwrBox5 o N.I.N.A.? Ciérralos y vuelve a probar.", "e");
+    else log("Error: " + e.message + " — prueba con el botón del Teensy.", "e");
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Paso 3: escritura por HID (protocolo HalfKay, bloques de 512 bytes)
+// ---------------------------------------------------------------------------
+function isBlank(mem, addr) {
+  for (let i = addr; i < addr + BLOCK_SIZE; i++) if (mem[i] !== 0xFF) return false;
+  return true;
+}
+
+// Reintenta el envío hasta 'timeoutMs': el Teensy rechaza paquetes mientras borra o escribe.
+async function sendBlock(dev, buf, timeoutMs) {
+  const end = performance.now() + timeoutMs;
+  let lastErr;
+  while (performance.now() < end) {
+    try { await dev.sendReport(0, buf); return; }
+    catch (e) { lastErr = e; await sleep(10); }
+  }
+  throw lastErr || new Error("tiempo de espera agotado");
+}
+
+btnFlash.onclick = async () => {
+  if (!image) return;
+  let dev;
+  try {
+    const devs = await navigator.hid.requestDevice({ filters: [{ vendorId: TEENSY_VID, productId: HALFKAY_PID }] });
+    dev = devs[0];
+    if (!dev) { log("No se eligió ningún dispositivo. ¿Está el Teensy en modo programación (paso 2)?", "w"); return; }
+  } catch (e) { log("Error al elegir el dispositivo: " + e.message, "e"); return; }
+
+  btnFlash.disabled = btnBoot.disabled = true;
+  prog.value = 0;
+  try {
+    if (!dev.opened) await dev.open();
+    log("Conectado con el cargador del Teensy. Programando…");
+
+    const blocks = [];
+    for (let addr = 0; addr < CODE_SIZE; addr += BLOCK_SIZE)
+      if (addr === 0 || !isBlank(image, addr)) blocks.push(addr);
+
+    for (let k = 0; k < blocks.length; k++) {
+      const addr = blocks[k];
+      const buf = new Uint8Array(BLOCK_SIZE + HEADER_SIZE);
+      buf[0] = addr & 0xFF;
+      buf[1] = (addr >> 8) & 0xFF;
+      buf[2] = (addr >> 16) & 0xFF;
+      buf.set(image.subarray(addr, addr + BLOCK_SIZE), HEADER_SIZE);
+      // El primer bloque borra toda la memoria: necesita más tiempo.
+      await sendBlock(dev, buf, k === 0 ? 5000 : 1000);
+      prog.value = Math.round(100 * (k + 1) / blocks.length);
+    }
+    log(`Escritos ${blocks.length} bloques. Reiniciando el Teensy…`);
+
+    const boot = new Uint8Array(BLOCK_SIZE + HEADER_SIZE);
+    boot[0] = boot[1] = boot[2] = 0xFF;
+    try { await sendBlock(dev, boot, 1000); } catch (_) { /* el Teensy se reinicia y puede no contestar */ }
+    log("✔ Programado. El Teensy arranca con el firmware nuevo; vuelve a abrir el driver PwrBox5.", "ok");
+    prog.value = 100;
+  } catch (e) {
+    log("✖ Error al programar: " + e.message, "e");
+    log("Vuelve a poner el Teensy en modo programación (botón del Teensy) y repite el paso 3. Un fallo a medias no lo estropea.", "w");
+  } finally {
+    try { if (dev && dev.opened) await dev.close(); } catch (_) {}
+    btnFlash.disabled = !image;
+    btnBoot.disabled = !("serial" in navigator);
+  }
+};
+
+log("Listo. Sigue los pasos 1, 2 y 3.");
+</script>
+</body>
+</html>
