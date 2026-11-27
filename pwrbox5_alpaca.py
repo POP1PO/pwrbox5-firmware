@@ -15,7 +15,9 @@ Es el único programa que abre el puerto COM: lo mantiene abierto y vuelve a
 conectar solo si se pierde.
 
 Requisitos: Python 3.8+ y pyserial  (pip install pyserial)
-Uso:        python pwrbox5_alpaca.py --port COM5
+Uso:        python pwrbox5_alpaca.py            (busca el Teensy solo)
+            python pwrbox5_alpaca.py --port COM3
+            --inicio  arranque con Windows (no abre el navegador)
 """
 import argparse
 import collections
@@ -23,18 +25,33 @@ import json
 import os
 import re
 import socket
+import subprocess
+import sys
 import threading
 import time
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 import serial  # pyserial
 
-DRIVER_VERSION = "2.1.0"
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DRIVER_VERSION = "2.2.0"
+APP_NAME = "PwrBox5 Control Center"
+FROZEN = getattr(sys, "frozen", False)            # True dentro del .exe
+BASE_DIR = os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__))
+RES_DIR = getattr(sys, "_MEIPASS", BASE_DIR)       # recursos empaquetados en el .exe
 CONFIG_FILE = os.path.join(BASE_DIR, "pwrbox5_config.json")
-PANEL_FILE = os.path.join(BASE_DIR, "pwrbox5_panel.html")
+LOG_FILE = os.path.join(BASE_DIR, "pwrbox5.log")
+# El panel se busca primero junto al programa (para poder retocarlo) y si no,
+# el que va dentro del .exe.
+PANEL_FILE = next((f for f in (os.path.join(BASE_DIR, "pwrbox5_panel.html"),
+                               os.path.join(RES_DIR, "pwrbox5_panel.html")) if os.path.exists(f)),
+                  os.path.join(BASE_DIR, "pwrbox5_panel.html"))
+TEENSY_VID, TEENSY_PID = 0x16C0, 0x0483           # Teensyduino "USB Serial"
 DEFAULT_CONFIG = {
+    "idioma": "es",             # "es" o "en"
+    "puerto": "auto",           # "auto" busca el Teensy; o "COM3", etc.
+    "abrir_navegador": True,    # abrir el panel al arrancar a mano
     "port_names": [f"Puerto {i + 1}" for i in range(8)],
     "ocultos": [],              # puertos que el panel no muestra (0-7)
     "aviso_vin_min": 11.5,      # aviso de tensión baja en el panel (V)
@@ -50,11 +67,165 @@ VIN_PRESENT = 6.0               # por debajo: no hay 12 V conectados
 
 
 # --------------------------------------------------------------------------
+# Textos (español por defecto; inglés opcional)
+# --------------------------------------------------------------------------
+TEXTOS = {
+    "es": {
+        "puerto_def": "Puerto {n}",
+        "sw_desc": "Salida 12V {n}",
+        "sw_cur": "Corriente {nombre} (A)", "sw_cur_desc": "Corriente puerto {n}",
+        "sw_pc_desc": "Salida fija de 12 V (siempre encendida)",
+        "sw_total": "Corriente total (A)", "sw_total_desc": "Corriente total",
+        "sw_vin": "Tensión entrada (V)", "sw_vin_desc": "Tensión de entrada",
+        "sw_aht": "Amperios-hora total", "sw_aht_desc": "Ah acumulados",
+        "sw_tmp": "Temperatura CPU (°C)", "sw_tmp_desc": "Temperatura del Teensy",
+        "conectado": "Conectado a {puerto} (firmware {fw})",
+        "sin_conexion": "Sin conexión con {puerto}: {error}",
+        "no_teensy": "no se encuentra el Teensy (¿está enchufado por USB?)",
+        "sin_all": "el firmware no tiene ALL? (hace falta la versión 5.1.0 o posterior)",
+        "on": "{nombre}: encendido", "off": "{nombre}: apagado",
+        "sin12": "Sin alimentación de 12 V", "con12": "Alimentación de 12 V presente ({v:.2f} V)",
+        "vin_baja": "Tensión baja: {v:.2f} V (aviso por debajo de {lim:.1f} V)",
+        "nina_on": "N.I.N.A. conectado", "nina_off": "N.I.N.A. desconectado",
+        "auto_on": "{nombre}: arranque automático activado",
+        "auto_off": "{nombre}: arranque automático desactivado",
+        "reset": "Contadores puestos a cero (tiempo y amperios-hora)",
+        "ajustes": "Ajustes guardados",
+        "pc_cero": "Salida fija: cero calibrado ({off:.3f} A de desfase)",
+        "pc_cero_off": "Salida fija: corrección de cero quitada",
+        "pc_cero_alto": "el canal marca {off:.2f} A: ¿está el PC encendido? Hay que poner a cero "
+                        "con la salida fija sin consumo",
+        "sin_caja": "sin conexión con la caja",
+        "inicio_on": "Arranque con Windows activado", "inicio_off": "Arranque con Windows desactivado",
+        "inicio_solo_win": "el arranque automático solo se puede configurar en Windows",
+        "cerrando": "Programa cerrado desde el panel",
+        "ya_abierto": "El driver PwrBox5 ya está abierto (responde en el puerto {port}).",
+        "ya_abierto2": "Usa esa ventana, o abre el panel: http://localhost:{port}/",
+        "puerto_ocupado": "ERROR: el puerto {port} ya está en uso.",
+        "intro": "Pulsa Intro para salir...",
+        "panel": "Panel:  http://localhost:{port}/   (Teensy: {puerto})",
+        "movil": "Desde el móvil o la tablet (misma red): http://{ip}:{port}/",
+        "nina_ayuda": "N.I.N.A.: Equipo > Interruptor > PwrBox5 (Alpaca).  Ctrl+C para salir.",
+        "sin_panel": "No encuentro pwrbox5_panel.html: ponlo en la misma carpeta que el programa.",
+    },
+    "en": {
+        "puerto_def": "Port {n}",
+        "sw_desc": "12V output {n}",
+        "sw_cur": "{nombre} current (A)", "sw_cur_desc": "Port {n} current",
+        "sw_pc_desc": "Fixed 12 V output (always on)",
+        "sw_total": "Total current (A)", "sw_total_desc": "Total current",
+        "sw_vin": "Input voltage (V)", "sw_vin_desc": "Input voltage",
+        "sw_aht": "Total amp-hours", "sw_aht_desc": "Accumulated Ah",
+        "sw_tmp": "CPU temperature (°C)", "sw_tmp_desc": "Teensy temperature",
+        "conectado": "Connected to {puerto} (firmware {fw})",
+        "sin_conexion": "No connection with {puerto}: {error}",
+        "no_teensy": "the Teensy was not found (is it plugged in over USB?)",
+        "sin_all": "the firmware has no ALL? command (version 5.1.0 or later is needed)",
+        "on": "{nombre}: on", "off": "{nombre}: off",
+        "sin12": "No 12 V power", "con12": "12 V power present ({v:.2f} V)",
+        "vin_baja": "Low voltage: {v:.2f} V (warning below {lim:.1f} V)",
+        "nina_on": "N.I.N.A. connected", "nina_off": "N.I.N.A. disconnected",
+        "auto_on": "{nombre}: auto power-on enabled",
+        "auto_off": "{nombre}: auto power-on disabled",
+        "reset": "Counters reset (run time and amp-hours)",
+        "ajustes": "Settings saved",
+        "pc_cero": "Fixed output: zero calibrated ({off:.3f} A offset)",
+        "pc_cero_off": "Fixed output: zero correction removed",
+        "pc_cero_alto": "the channel reads {off:.2f} A: is the PC on? Zero it with the fixed "
+                        "output carrying no load",
+        "sin_caja": "no connection with the box",
+        "inicio_on": "Start with Windows enabled", "inicio_off": "Start with Windows disabled",
+        "inicio_solo_win": "start with Windows can only be set up on Windows",
+        "cerrando": "Program closed from the panel",
+        "ya_abierto": "The PwrBox5 driver is already running (it answers on port {port}).",
+        "ya_abierto2": "Use that window, or open the panel: http://localhost:{port}/",
+        "puerto_ocupado": "ERROR: port {port} is already in use.",
+        "intro": "Press Enter to exit...",
+        "panel": "Panel:  http://localhost:{port}/   (Teensy: {puerto})",
+        "movil": "From a phone or tablet (same network): http://{ip}:{port}/",
+        "nina_ayuda": "N.I.N.A.: Equipment > Switch > PwrBox5 (Alpaca).  Ctrl+C to exit.",
+        "sin_panel": "pwrbox5_panel.html not found: put it in the same folder as the program.",
+    },
+}
+_CFG = {"idioma": "es"}
+
+
+def tr(clave, **kw):
+    t = TEXTOS.get(_CFG.get("idioma", "es"), TEXTOS["es"])
+    return t.get(clave, TEXTOS["es"][clave]).format(**kw)
+
+
+def nombre_puerto(cfg, i):
+    """Nombre de la salida i; los nombres por defecto se traducen."""
+    n = cfg["port_names"][i]
+    if re.fullmatch(r"(Puerto|Port) [1-8]", n):
+        return tr("puerto_def", n=i + 1)
+    return n
+
+
+def buscar_teensy():
+    """Puerto COM del Teensy (USB Serial de Teensyduino) o None."""
+    try:
+        from serial.tools import list_ports
+    except ImportError:
+        return None
+    for p in list_ports.comports():
+        if p.vid == TEENSY_VID and p.pid == TEENSY_PID:
+            return p.device
+    return None
+
+
+def listar_puertos():
+    try:
+        from serial.tools import list_ports
+        return [{"puerto": p.device, "descripcion": p.description,
+                 "teensy": p.vid == TEENSY_VID and p.pid == TEENSY_PID} for p in list_ports.comports()]
+    except Exception:
+        return []
+
+
+# --------------------------------------------------------------------------
+# Arranque con Windows (acceso directo en la carpeta Inicio)
+# --------------------------------------------------------------------------
+def _ruta_acceso():
+    carpeta = os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup")
+    return os.path.join(carpeta, "PwrBox5 Control Center.lnk")
+
+
+def inicio_activado():
+    return os.name == "nt" and os.path.exists(_ruta_acceso())
+
+
+def poner_inicio(activar):
+    if os.name != "nt":
+        raise ValueError(tr("inicio_solo_win"))
+    lnk = _ruta_acceso()
+    if not activar:
+        if os.path.exists(lnk):
+            os.remove(lnk)
+        return
+    if FROZEN:
+        destino, args = sys.executable, "--inicio"
+    else:
+        py = sys.executable
+        pyw = os.path.join(os.path.dirname(py), "pythonw.exe")
+        destino = pyw if os.path.exists(pyw) else py
+        args = f'"{os.path.abspath(__file__)}" --inicio'
+    q = lambda x: x.replace("'", "''")
+    ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{q(lnk)}');"
+          f"$s.TargetPath='{q(destino)}';$s.Arguments='{q(args)}';"
+          f"$s.WorkingDirectory='{q(BASE_DIR)}';$s.Description='{APP_NAME}';$s.Save()")
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                   check=True, capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+# --------------------------------------------------------------------------
 # Comunicación con el Teensy
 # --------------------------------------------------------------------------
 class PwrBox:
     def __init__(self, port):
-        self.port_name = port
+        self.port_cfg = port            # "auto" o "COMx"
+        self.port_name = port           # el que está en uso (se resuelve al conectar)
         self.ser = None
         self.lock = threading.Lock()
         self.has_all = None
@@ -67,8 +238,15 @@ class PwrBox:
         with self.lock:
             if self.ser and self.ser.is_open:
                 return
+            port = self.port_cfg
+            if str(port).lower() == "auto":
+                port = buscar_teensy()
+                if not port:
+                    self.port_name = "auto"
+                    raise IOError(tr("no_teensy"))
+            self.port_name = port
             # El baudrate lo ignora el USB del Teensy, pero hay que pasar alguno
-            self.ser = serial.Serial(self.port_name, 230400, timeout=1.0)
+            self.ser = serial.Serial(port, 230400, timeout=1.0)
             time.sleep(0.5)
             self.ser.reset_input_buffer()
 
@@ -182,7 +360,7 @@ class Monitor:
         print(time.strftime("%H:%M:%S"), texto)
 
     def nombre(self, i):
-        return self.cfg["port_names"][i]
+        return nombre_puerto(self.cfg, i)
 
     # --- bucle ---
     def run(self):
@@ -192,11 +370,11 @@ class Monitor:
                     self.box.connect()
                     self.fw = self.box.cmd("VER?")
                     self.error = None
-                    self.evento(f"Conectado a {self.box.port_name} (firmware {self.fw})")
+                    self.evento(tr("conectado", puerto=self.box.port_name, fw=self.fw))
                 self._leer()
             except Exception as e:
                 if self.error is None:
-                    self.evento(f"Sin conexión con {self.box.port_name}: {e}", "error")
+                    self.evento(tr("sin_conexion", puerto=self.box.port_name, error=e), "error")
                 self.error = str(e)
                 with self.lock:
                     self.estado = None
@@ -208,7 +386,7 @@ class Monitor:
     def _leer(self):
         snap = self.box.snapshot()
         if snap is None:
-            raise IOError("el firmware no tiene ALL? (hace falta la versión 5.1.0 o posterior)")
+            raise IOError(tr("sin_all"))
         rnt = self.box.cmd("RNT?")
         try:
             h, m, sec = (int(x) for x in rnt.split(":"))
@@ -247,19 +425,18 @@ class Monitor:
             for i in range(8):
                 a, b = (self._prev_state >> i) & 1, (st >> i) & 1
                 if a != b:
-                    self.evento(f"{self.nombre(i)}: {'encendido' if b else 'apagado'}")
+                    self.evento(tr("on" if b else "off", nombre=self.nombre(i)))
         self._prev_state = st
         vin = est["vin"]
         sin = vin < VIN_PRESENT
         if sin != self._sin_12v:
             if self._sin_12v is not None or sin:
-                self.evento("Sin alimentación de 12 V" if sin else f"Alimentación de 12 V presente ({vin:.2f} V)",
-                            "aviso" if sin else "info")
+                self.evento(tr("sin12") if sin else tr("con12", v=vin), "aviso" if sin else "info")
             self._sin_12v = sin
         lim = float(self.cfg.get("aviso_vin_min", 11.5))
         if not sin and vin < lim and not self._vin_baja:
             self._vin_baja = True
-            self.evento(f"Tensión baja: {vin:.2f} V (aviso por debajo de {lim:.1f} V)", "aviso")
+            self.evento(tr("vin_baja", v=vin, lim=lim), "aviso")
         elif self._vin_baja and (sin or vin > lim + 0.2):
             self._vin_baja = False
 
@@ -276,6 +453,9 @@ class Monitor:
                          a=est["corrientes"][i], ah=est["pah"][i])
             puertos.append(p)
         return {
+            "idioma": self.cfg.get("idioma", "es"), "puerto_cfg": self.box.port_cfg,
+            "inicio_windows": inicio_activado(), "es_windows": os.name == "nt",
+            "abrir_navegador": self.cfg.get("abrir_navegador", True),
             "conectado": est is not None, "puerto": self.box.port_name, "error": self.error,
             "fw": self.fw, "driver": DRIVER_VERSION, "nina": self.nina,
             "aviso_vin_min": self.cfg.get("aviso_vin_min", 11.5),
@@ -298,20 +478,20 @@ class Monitor:
 def build_switches(cfg):
     sw = []
     for i in range(8):
-        sw.append(dict(name=cfg["port_names"][i], desc=f"Salida 12V {i + 1}",
+        sw.append(dict(name=nombre_puerto(cfg, i), desc=tr("sw_desc", n=i + 1),
                        write=True, min=0, max=1, step=1, get=f"PWR?{i}", set=f"PWR#{i}:{{v}}",
                        bit=i))
     for i in range(8):
-        sw.append(dict(name=f"Corriente {cfg['port_names'][i]} (A)", desc=f"Corriente puerto {i + 1}",
+        sw.append(dict(name=tr("sw_cur", nombre=nombre_puerto(cfg, i)), desc=tr("sw_cur_desc", n=i + 1),
                        write=False, min=0, max=20, step=0.01, get=f"PWC?{i}", all=2 + i))
-    sw.append(dict(name=f"Corriente {cfg.get('pc_nombre', 'PC')} (A)", desc="Salida fija de 12 V (siempre encendida)",
+    sw.append(dict(name=tr("sw_cur", nombre=cfg.get("pc_nombre", "PC")), desc=tr("sw_pc_desc"),
                    write=False, min=0, max=20, step=0.01, get="PWC?8", all=10, pcfix=True))
     sw += [
-        dict(name="Corriente total (A)", desc="Corriente total", write=False, min=0, max=40, step=0.01, get="CUR?", all=14),
-        dict(name="Tensión entrada (V)", desc="Tensión de entrada", write=False, min=0, max=20, step=0.01, get="VIN?", all=11),
-        dict(name="Amperios-hora total", desc="Ah acumulados", write=False, min=0, max=10000, step=0.01, get="AHT?", all=13,
+        dict(name=tr("sw_total"), desc=tr("sw_total_desc"), write=False, min=0, max=40, step=0.01, get="CUR?", all=14),
+        dict(name=tr("sw_vin"), desc=tr("sw_vin_desc"), write=False, min=0, max=20, step=0.01, get="VIN?", all=11),
+        dict(name=tr("sw_aht"), desc=tr("sw_aht_desc"), write=False, min=0, max=10000, step=0.01, get="AHT?", all=13,
              mon="aht"),
-        dict(name="Temperatura CPU (°C)", desc="Temperatura del Teensy", write=False, min=-40, max=125, step=0.1, get="TMP?", all=12),
+        dict(name=tr("sw_tmp"), desc=tr("sw_tmp_desc"), write=False, min=-40, max=125, step=0.1, get="TMP?", all=12),
     ]
     return sw
 
@@ -344,7 +524,7 @@ def make_handler(box, switches, cfg, http_port, mon):
         if not mon.nina:
             raise AlpacaError(NOT_CONNECTED, "Dispositivo no conectado")
         if not box.connected:
-            raise AlpacaError(DRIVER_ERR, f"Sin conexión con la caja en {box.port_name}")
+            raise AlpacaError(DRIVER_ERR, f"{tr('sin_caja')} ({box.port_name})")
 
     def get_value(i):
         need_conn()
@@ -377,10 +557,10 @@ def make_handler(box, switches, cfg, http_port, mon):
         # El puerto COM lo mantiene abierto el servicio; aquí solo se registra
         # si N.I.N.A. está conectado.
         if val and not box.connected:
-            raise AlpacaError(DRIVER_ERR, f"Sin conexión con la caja en {box.port_name}: {mon.error}")
+            raise AlpacaError(DRIVER_ERR, f"{tr('sin_caja')} ({box.port_name}): {mon.error}")
         if val != mon.nina:
             mon.nina = val
-            mon.evento("N.I.N.A. conectado" if val else "N.I.N.A. desconectado")
+            mon.evento(tr("nina_on") if val else tr("nina_off"))
 
     GET = {
         "connected": lambda p: mon.nina and box.connected,
@@ -418,11 +598,8 @@ def make_handler(box, switches, cfg, http_port, mon):
             raise AlpacaError(INVALID_VALUE, f"{k} no válido")
 
     def rename(i, name):
-        name = name.strip()[:40] or f"Puerto {i + 1}"
-        cfg["port_names"][i] = name
-        switches[i]["name"] = name
-        switches[i]["desc"] = f"Salida 12V {i + 1}"
-        switches[8 + i]["name"] = f"Corriente {name} (A)"
+        cfg["port_names"][i] = name.strip()[:40] or tr("puerto_def", n=i + 1)
+        switches[:] = build_switches(cfg)
 
     def save_cfg():
         with open(CONFIG_FILE, "w", encoding="utf-8") as fh:
@@ -476,6 +653,8 @@ def make_handler(box, switches, cfg, http_port, mon):
             try:
                 if self.command == "GET" and path == "/pwr/estado":
                     return self._send(mon.resumen())
+                if self.command == "GET" and path == "/pwr/puertos":
+                    return self._send({"puertos": listar_puertos(), "detectado": buscar_teensy()})
                 if self.command == "GET" and path == "/pwr/historial":
                     q = parse_qs(urlparse(self.path).query)
                     return self._send(mon.historial(float(q.get("desde", ["0"])[0])))
@@ -491,14 +670,19 @@ def make_handler(box, switches, cfg, http_port, mon):
                     box.cmd(f"{cmd}#{i}:{on}")
                     box.invalidate()
                     if cmd == "PWA":
-                        mon.evento(f"{mon.nombre(i)}: arranque automático {'activado' if on else 'desactivado'}")
+                        mon.evento(tr("auto_on" if on else "auto_off", nombre=mon.nombre(i)))
                     return self._send({"ok": True})
+                if path == "/pwr/salir":
+                    mon.evento(tr("cerrando"))
+                    self._send({"ok": True})
+                    threading.Timer(0.5, lambda: os._exit(0)).start()
+                    return
                 if path == "/pwr/pc_cero":
                     if d.get("borrar"):
                         off = 0.0
                     else:
                         if not box.connected:
-                            raise IOError("sin conexión con la caja")
+                            raise IOError(tr("sin_caja"))
                         muestras = []
                         box.pc_offset = 0.0
                         for _ in range(5):
@@ -509,39 +693,46 @@ def make_handler(box, switches, cfg, http_port, mon):
                         off = round(sum(muestras) / len(muestras), 3)
                         if off > 0.6:
                             box.pc_offset = cfg.get("pc_offset_a", 0.0)
-                            raise ValueError(f"el canal marca {off:.2f} A: ¿está el PC encendido? "
-                                             "Hay que poner a cero con la salida fija sin consumo")
+                            raise ValueError(tr("pc_cero_alto", off=off))
                     cfg["pc_offset_a"] = off
                     box.pc_offset = off
                     box.invalidate()
                     save_cfg()
-                    mon.evento(f"Salida fija: cero calibrado ({off:.3f} A de desfase)" if off
-                               else "Salida fija: corrección de cero quitada")
+                    mon.evento(tr("pc_cero", off=off) if off else tr("pc_cero_off"))
                     return self._send({"ok": True, "offset": off})
                 if path == "/pwr/reset":
                     box.cmd("CLR#")
                     box.invalidate()
                     mon._last_pah = 0
                     mon.pc_ah = 0.0
-                    mon.evento("Contadores puestos a cero (tiempo y amperios-hora)")
+                    mon.evento(tr("reset"))
                     return self._send({"ok": True})
                 if path == "/pwr/ajustes":
                     for i, n in enumerate(d.get("nombres", [])[:8]):
                         rename(i, str(n))
                     if "ocultos" in d:
                         cfg["ocultos"] = sorted({int(x) for x in d["ocultos"] if 0 <= int(x) < 8})
+                    if d.get("idioma") in ("es", "en"):
+                        cfg["idioma"] = d["idioma"]
                     if "pc_nombre" in d:
-                        n = str(d["pc_nombre"]).strip()[:40] or "PC"
-                        cfg["pc_nombre"] = n
-                        for sw_ in switches:
-                            if sw_.get("pcfix"):
-                                sw_["name"] = f"Corriente {n} (A)"
+                        cfg["pc_nombre"] = str(d["pc_nombre"]).strip()[:40] or "PC"
+                    if "abrir_navegador" in d:
+                        cfg["abrir_navegador"] = bool(d["abrir_navegador"])
+                    if "puerto" in d:
+                        nuevo = str(d["puerto"]).strip() or "auto"
+                        if nuevo != box.port_cfg:
+                            cfg["puerto"] = box.port_cfg = nuevo
+                            box.disconnect()            # el servicio reconecta con el nuevo
+                    if "inicio_windows" in d and bool(d["inicio_windows"]) != inicio_activado():
+                        poner_inicio(bool(d["inicio_windows"]))
+                        mon.evento(tr("inicio_on") if d["inicio_windows"] else tr("inicio_off"))
+                    switches[:] = build_switches(cfg)
                     if "pc_visible" in d:
                         cfg["pc_visible"] = bool(d["pc_visible"])
                     if "aviso_vin_min" in d:
                         cfg["aviso_vin_min"] = max(0.0, min(20.0, float(d["aviso_vin_min"])))
                     save_cfg()
-                    mon.evento("Ajustes guardados")
+                    mon.evento(tr("ajustes"))
                     return self._send({"ok": True})
                 return self._send({"error": "no encontrado"}, 404)
             except (KeyError, TypeError) as e:
@@ -571,8 +762,7 @@ def make_handler(box, switches, cfg, http_port, mon):
                     with open(PANEL_FILE, "rb") as fh:
                         body = fh.read()
                 except OSError:
-                    body = ("<meta charset='utf-8'><p>No encuentro pwrbox5_panel.html: ponlo en la "
-                            "misma carpeta que pwrbox5_alpaca.py.</p>").encode("utf-8")
+                    body = f"<meta charset='utf-8'><p>{tr('sin_panel')}</p>".encode("utf-8")
                 return self._raw(body, "text/html; charset=utf-8")
 
             path, p = self._params()
@@ -668,10 +858,31 @@ def ip_local():
         return None
 
 
+def _sin_consola():
+    """En el .exe sin ventana no hay consola: todo va al archivo de registro."""
+    if sys.stdout is None or sys.stderr is None:
+        f = open(LOG_FILE, "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = f
+        return True
+    return False
+
+
+def _esperar_intro(sin_consola):
+    if sin_consola:
+        return
+    try:
+        input(tr("intro"))
+    except (EOFError, RuntimeError):
+        pass
+
+
 def main():
-    ap = argparse.ArgumentParser(description="Driver ASCOM Alpaca para PwrBox5")
-    ap.add_argument("--port", required=True, help="Puerto COM del Teensy, p. ej. COM5")
-    ap.add_argument("--http", type=int, default=11111, help="Puerto HTTP Alpaca (por defecto 11111)")
+    sin_consola = _sin_consola()
+    ap = argparse.ArgumentParser(description="PwrBox5 Control Center (ASCOM Alpaca Switch + panel web)")
+    ap.add_argument("--port", default=None, help="Puerto COM del Teensy (p. ej. COM3). Por defecto, el de la "
+                                                 "configuración o búsqueda automática")
+    ap.add_argument("--http", type=int, default=11111, help="Puerto HTTP Alpaca y del panel (por defecto 11111)")
+    ap.add_argument("--inicio", action="store_true", help="Arranque con Windows: no abre el navegador")
     args = ap.parse_args()
 
     cfg = dict(DEFAULT_CONFIG)
@@ -681,41 +892,45 @@ def main():
     else:
         with open(CONFIG_FILE, "w", encoding="utf-8") as fh:
             json.dump(cfg, fh, ensure_ascii=False, indent=2)
+    _CFG.clear()
+    _CFG.update(cfg)            # tr() lee el idioma de aquí
 
-    box = PwrBox(args.port)
+    url = f"http://localhost:{args.http}/"
+    if otra_copia_abierta(args.http):
+        # Si ya está en marcha (p. ej. arrancó con Windows), abrir el panel basta.
+        if not args.inicio:
+            webbrowser.open(url)
+        print(tr("ya_abierto", port=args.http))
+        print(tr("ya_abierto2", port=args.http))
+        _esperar_intro(sin_consola or args.inicio)
+        return
+
+    box = PwrBox(args.port or cfg.get("puerto", "auto"))     # --port solo vale para esta sesión
     names = list(cfg.get("port_names", []))
     cfg["port_names"] = (names + DEFAULT_CONFIG["port_names"])[:8]
     switches = build_switches(cfg)
     box.pc_offset = float(cfg.get("pc_offset_a", 0.0))
     mon = Monitor(box, cfg)
+    # La configuración se comparte con tr(): al cambiar el idioma en el panel
+    # cambian también los textos del driver.
+    globals()["_CFG"] = cfg
 
-    if otra_copia_abierta(args.http):
-        print(f"El driver PwrBox5 ya está abierto (responde en el puerto {args.http}).")
-        print(f"Usa esa ventana, o abre el panel: http://localhost:{args.http}/")
-        try:
-            input("Pulsa Intro para salir...")
-        except EOFError:
-            pass
-        return
     try:
         srv = AlpacaHTTPServer(("0.0.0.0", args.http), make_handler(box, switches, cfg, args.http, mon))
     except OSError:
-        print(f"ERROR: el puerto {args.http} ya está en uso.")
-        print("Probablemente el driver PwrBox5 ya está abierto en otra ventana: ciérrala")
-        print("o usa esa. (También puedes elegir otro puerto con --http)")
-        try:
-            input("Pulsa Intro para salir...")
-        except EOFError:
-            pass
+        print(tr("puerto_ocupado", port=args.http))
+        _esperar_intro(sin_consola)
         return
     threading.Thread(target=discovery_responder, args=(args.http,), daemon=True).start()
     threading.Thread(target=mon.run, daemon=True).start()
-    print(f"PwrBox5 Control Center {DRIVER_VERSION} · Roberto Ferrando")
-    print(f"Panel:  http://localhost:{args.http}/   (Teensy en {args.port})")
+    print(f"{APP_NAME} {DRIVER_VERSION} · Roberto Ferrando")
+    print(tr("panel", port=args.http, puerto=box.port_cfg))
     ip = ip_local()
     if ip:
-        print(f"Desde el móvil o la tablet (misma red): http://{ip}:{args.http}/")
-    print("N.I.N.A.: Equipo > Interruptor > PwrBox5 (Alpaca).  Ctrl+C para salir.")
+        print(tr("movil", ip=ip, port=args.http))
+    print(tr("nina_ayuda"))
+    if cfg.get("abrir_navegador", True) and not args.inicio:
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

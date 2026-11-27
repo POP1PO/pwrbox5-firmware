@@ -1,4 +1,4 @@
 @echo off
-REM Cambia COM3 por el puerto que muestre el Administrador de dispositivos
-python "%~dp0pwrbox5_alpaca.py" --port COM3
+REM Busca el Teensy automaticamente. Si quieres fijar el puerto: --port COM3
+python "%~dp0pwrbox5_alpaca.py"
 pause

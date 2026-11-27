@@ -1,2 +1,6 @@
 pwrbox5_config.json
+pwrbox5.log
 __pycache__/
+build/
+dist/
+*.spec

@@ -16,8 +16,19 @@ Si quieres recompilar sin cambiar nada: Actions → "Compilar firmware PwrBox5"
 
 ## PwrBox5 Control Center (driver 2.0)
 
-`pwrbox5_alpaca.py` + `pwrbox5_panel.html` (en la misma carpeta). Se arranca con
-`iniciar_pwrbox5.bat`.
+Dos formas de usarlo:
+
+- **Programa para Windows** (recomendado): descarga `PwrBox5ControlCenter.exe` de
+  *Releases* (versión «PwrBox5 Control Center para Windows»), ponlo en una carpeta
+  propia (allí guarda su configuración `pwrbox5_config.json` y el registro
+  `pwrbox5.log`) y ábrelo con doble clic. No necesita Python ni ventana: se abre el
+  panel en el navegador. Si ya está en marcha, el doble clic solo abre el panel.
+- **Con Python**: `pwrbox5_alpaca.py` + `pwrbox5_panel.html` en la misma carpeta y
+  `iniciar_pwrbox5.bat` (necesita `pip install pyserial`).
+
+El Teensy se busca solo por USB (o se elige el puerto en Ajustes). En **Ajustes**:
+idioma (español por defecto, o inglés), **Iniciar con Windows** (arranca en segundo
+plano al iniciar sesión) y **Cerrar el programa**.
 
 - Es el único programa que abre el puerto COM del Teensy; lo mantiene abierto y
   vuelve a conectar solo si se pierde.

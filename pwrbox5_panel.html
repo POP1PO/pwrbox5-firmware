@@ -105,10 +105,10 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--acento);ou
     <div><h1>PwrBox5 Control Center</h1><p class="sub" id="subtitulo">PwrBox5 · Teensy LC</p></div>
   </div>
   <div class="fila">
-    <span class="pastilla"><span class="punto" id="pConexion"></span><span id="tConexion">Iniciando…</span></span>
+    <span class="pastilla"><span class="punto" id="pConexion"></span><span id="tConexion" data-i18n="iniciando"></span></span>
     <span class="pastilla"><span class="punto" id="pNina"></span><span id="tNina">N.I.N.A.</span></span>
-    <button class="btn" id="btnNoche" type="button" aria-pressed="false">Modo nocturno</button>
-    <button class="btn" id="btnVista" type="button">Ajustes</button>
+    <button class="btn" id="btnNoche" type="button" aria-pressed="false"></button>
+    <button class="btn" id="btnVista" type="button"></button>
   </div>
 </header>
 
@@ -116,36 +116,36 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--acento);ou
 <main id="vistaPanel">
   <div style="display:flex;flex-direction:column;gap:18px">
     <div class="aviso-banda error" id="bandaError" hidden></div>
-    <div class="aviso-banda" id="bandaSin12" hidden>Sin alimentación de 12 V: las salidas no dan corriente y las lecturas de corriente valen 0.</div>
+    <div class="aviso-banda" id="bandaSin12" hidden data-i18n="banda_sin12"></div>
     <div class="aviso-banda" id="bandaBaja" hidden></div>
 
-    <section class="sensores" aria-label="Lecturas" id="sensores"></section>
+    <section class="sensores" id="sensores"></section>
 
     <div class="columnas">
       <div class="col-ancha">
-        <section class="tarjeta" aria-label="Salidas">
+        <section class="tarjeta">
           <div class="fila" style="justify-content:space-between;margin-bottom:12px">
-            <h2 style="margin:0">Salidas de 12 V</h2>
+            <h2 style="margin:0" data-i18n="salidas"></h2>
             <div class="fila">
-              <button class="btn" type="button" id="btnTodoOn">Encender todo</button>
-              <button class="btn" type="button" id="btnTodoOff">Apagar todo</button>
+              <button class="btn" type="button" id="btnTodoOn" data-i18n="todo_on"></button>
+              <button class="btn" type="button" id="btnTodoOff" data-i18n="todo_off"></button>
             </div>
           </div>
           <div class="salidas" id="salidas"></div>
         </section>
 
-        <section class="tarjeta" aria-label="Historial">
+        <section class="tarjeta">
           <div class="fila" style="justify-content:space-between;margin-bottom:8px">
-            <h2 style="margin:0">Historial</h2>
-            <select id="selMinutos" aria-label="Periodo del historial">
+            <h2 style="margin:0" data-i18n="historial"></h2>
+            <select id="selMinutos">
               <option value="15">15 min</option><option value="60" selected>1 h</option>
               <option value="360">6 h</option><option value="720">12 h</option>
             </select>
           </div>
-          <h3 style="margin-top:4px">Tensión de entrada</h3>
+          <h3 style="margin-top:4px" data-i18n="tension_entrada"></h3>
           <div class="grafica" id="gTension"></div>
           <div class="fila" style="justify-content:space-between;margin-top:14px">
-            <h3 style="margin:0">Corriente</h3>
+            <h3 style="margin:0" data-i18n="corriente"></h3>
             <div class="leyenda" id="leyenda"></div>
           </div>
           <div class="grafica" id="gCorriente"></div>
@@ -153,14 +153,14 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--acento);ou
       </div>
 
       <div class="col-estrecha">
-        <section class="tarjeta" aria-label="Diagnóstico">
-          <h2>Diagnóstico</h2>
+        <section class="tarjeta">
+          <h2 data-i18n="diagnostico"></h2>
           <div id="diag"></div>
           <div class="fila" style="margin-top:14px">
-            <button class="btn" type="button" id="btnReset">Poner contadores a cero</button>
+            <button class="btn" type="button" id="btnReset" data-i18n="reset"></button>
           </div>
-          <p class="sub" style="margin-top:6px">Pone a cero el tiempo encendido y los amperios-hora, por ejemplo al empezar la noche.</p>
-          <h3>Sucesos</h3>
+          <p class="sub" style="margin-top:6px" data-i18n="reset_ayuda"></p>
+          <h3 data-i18n="sucesos"></h3>
           <div class="eventos" id="eventos"></div>
         </section>
       </div>
@@ -171,65 +171,217 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--acento);ou
 <!-- ===================== AJUSTES ===================== -->
 <main id="vistaAjustes" hidden>
   <section class="tarjeta" style="max-width:960px;margin:0 auto">
-    <h2>Salidas</h2>
-    <p class="sub" style="margin-bottom:12px">El nombre se usa aquí y en N.I.N.A. (allí aparece al desconectar y volver a conectar el Switch). Las salidas ocultas solo desaparecen de este panel; en N.I.N.A. siguen todas.</p>
+    <h2 data-i18n="general"></h2>
+    <div class="rejilla-nombres">
+      <div class="campo">
+        <label for="ajIdioma" data-i18n="idioma"></label>
+        <select id="ajIdioma"><option value="es">Español</option><option value="en">English</option></select>
+        <span class="ayuda" data-i18n="idioma_ayuda"></span>
+      </div>
+      <div class="campo">
+        <label for="ajPuerto" data-i18n="puerto_com"></label>
+        <select id="ajPuerto"></select>
+        <span class="ayuda" data-i18n="puerto_ayuda"></span>
+      </div>
+    </div>
+    <div id="filaInicio">
+      <label class="check"><input type="checkbox" id="ajInicio"> <span data-i18n="inicio_windows"></span></label>
+      <p class="sub" style="margin:-6px 0 6px 30px" data-i18n="inicio_ayuda"></p>
+    </div>
+    <label class="check"><input type="checkbox" id="ajNavegador"> <span data-i18n="abrir_navegador"></span></label>
+
+    <h2 style="margin-top:18px" data-i18n="salidas_aj"></h2>
+    <p class="sub" style="margin-bottom:12px" data-i18n="salidas_ayuda"></p>
     <div class="rejilla-nombres" id="ajNombres"></div>
-    <h2 style="margin-top:18px">Salida fija de 12 V</h2>
-    <p class="sub" style="margin-bottom:12px">Es la salida del hueco del convertidor del Raspberry Pi (U10): está siempre encendida y no se puede apagar. Para que mida bien hay que poner a cero el sensor con esa salida <b>sin consumo</b> (el PC apagado o desconectado).</p>
+
+    <h2 style="margin-top:18px" data-i18n="fija_titulo"></h2>
+    <p class="sub" style="margin-bottom:12px" data-i18n-html="fija_ayuda"></p>
     <div class="nombre-canal" style="max-width:460px">
-      <div class="campo"><label for="ajPcN">Nombre</label><input type="text" id="ajPcN" maxlength="40"></div>
-      <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ajPcV"> Visible</label>
+      <div class="campo"><label for="ajPcN" data-i18n="nombre"></label><input type="text" id="ajPcN" maxlength="40"></div>
+      <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ajPcV"> <span data-i18n="visible"></span></label>
     </div>
-    <div class="diag" style="max-width:460px"><span>Lectura sin corregir</span><span id="ajPcRaw">—</span></div>
-    <div class="diag" style="max-width:460px"><span>Desfase que se resta</span><span id="ajPcOff">—</span></div>
+    <div class="diag" style="max-width:460px"><span data-i18n="lectura_cruda"></span><span id="ajPcRaw">—</span></div>
+    <div class="diag" style="max-width:460px"><span data-i18n="desfase"></span><span id="ajPcOff">—</span></div>
     <div class="fila" style="margin:12px 0 4px">
-      <button class="btn" type="button" id="ajPcCero">Poner a cero (sin consumo)</button>
-      <button class="btn" type="button" id="ajPcBorrar">Quitar la corrección</button>
+      <button class="btn" type="button" id="ajPcCero" data-i18n="cero"></button>
+      <button class="btn" type="button" id="ajPcBorrar" data-i18n="quitar_cero"></button>
     </div>
-    <h2 style="margin-top:18px">Avisos</h2>
+
+    <h2 style="margin-top:18px" data-i18n="avisos"></h2>
     <div class="campo" style="max-width:320px">
-      <label for="ajVin">Avisar si la tensión baja de (V)</label>
+      <label for="ajVin" data-i18n="aviso_vin"></label>
       <input type="number" id="ajVin" min="0" max="20" step="0.1">
-      <span class="ayuda">Para una batería de plomo de 12 V suele usarse 11,5 V.</span>
+      <span class="ayuda" data-i18n="aviso_vin_ayuda"></span>
     </div>
     <div class="fila">
-      <button class="btn prim" type="button" id="ajGuardar">Guardar</button>
-      <button class="btn" type="button" id="ajCancelar">Cancelar</button>
+      <button class="btn prim" type="button" id="ajGuardar" data-i18n="guardar"></button>
+      <button class="btn" type="button" id="ajCancelar" data-i18n="cancelar"></button>
     </div>
+
+    <h2 style="margin-top:22px" data-i18n="programa"></h2>
+    <p class="sub" style="margin-bottom:10px" data-i18n="programa_ayuda"></p>
+    <button class="btn" type="button" id="ajSalir" data-i18n="cerrar_programa"></button>
   </section>
 </main>
 
-<footer><span id="pieInfo"></span><span>PwrBox5 Control Center · Roberto Ferrando · PwrBox5 de David Allmon</span></footer>
+<footer><span id="pieInfo"></span><span data-i18n="pie"></span></footer>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const COLORES = ["#4cc2ff","#3fd17a","#ff9f43","#c9b3ff","#ff6b9a","#f5d76e","#5ce1e6","#ff8a5c"];
-const COLORES_NOCHE = ["#ff5a4f","#ff8a80","#d9645a","#ffb199","#c0392b","#ff7f73","#e85d52","#ffa59c"];
-let ultimo = null, hist = [], ultimoT = 0, ocultasLeyenda = new Set(), editando = false;
+
+/* ---------- textos ---------- */
+const I18N = {
+  es: {
+    iniciando: "Iniciando…", noche: "Modo nocturno", normal: "Modo normal", ajustes: "Ajustes", panel: "Panel",
+    banda_sin12: "Sin alimentación de 12 V: las salidas no dan corriente y las lecturas de corriente valen 0.",
+    banda_error: "Sin conexión con la caja en {p}{e}. Se reintenta cada 5 s.",
+    banda_baja: "Tensión baja: {v} V (aviso por debajo de {l} V).",
+    salidas: "Salidas de 12 V", todo_on: "Encender todo", todo_off: "Apagar todo",
+    historial: "Historial", tension_entrada: "Tensión de entrada", corriente: "Corriente",
+    diagnostico: "Diagnóstico", reset: "Poner contadores a cero",
+    reset_ayuda: "Pone a cero el tiempo encendido y los amperios-hora, por ejemplo al empezar la noche.",
+    sucesos: "Sucesos", sin_sucesos: "Sin sucesos",
+    s_vin: "Tensión de entrada", s_cur: "Corriente total", s_aht: "Consumo", s_run: "Tiempo encendido", s_tmp: "Temperatura",
+    n_sin12: "Sin 12 V", n_baja: "Baja", n_ok: "Correcta", n_encendidas: "{n} de 8 salidas encendidas + salida fija",
+    n_aht: "Desde la última puesta a cero", n_run: "Desde el arranque o la puesta a cero", n_tmp: "Microcontrolador Teensy",
+    salida_n: "Salida {n} · 12 V", encendida: "ENCENDIDA", apagada: "apagada",
+    auto: "Encender al arrancar la caja", apagar: "Apagar", encender: "Encender",
+    fija: "Salida fija · 12 V", siempre_on: "SIEMPRE ON", no_se_apaga: "No se apaga",
+    cero_ok: "Cero calibrado", cero_no: "Sin calibrar: ponla a cero en Ajustes",
+    todas_ocultas: "Todas las salidas están ocultas (Ajustes).",
+    d_estado: "Estado", d_conectado: "Conectado", d_sin: "Sin conexión", d_puerto: "Puerto", d_fw: "Firmware",
+    d_driver: "Driver", d_nina_on: "conectado (Alpaca)", d_nina_off: "sin conectar",
+    p_conectado: "{p} · conectado", p_sin: "Sin conexión", p_cerrado: "Programa cerrado",
+    nina_on: "N.I.N.A. conectado", nina_off: "N.I.N.A. sin conectar",
+    c_apagar: "¿Apagar «{n}»?", c_todo_off: "¿Apagar todas las salidas? Se apagará todo lo conectado a la caja.",
+    c_reset: "¿Poner a cero el tiempo encendido y los amperios-hora?",
+    recogiendo: "Recogiendo datos…", total: "Total", tension: "Tensión",
+    general: "General", idioma: "Idioma / Language",
+    idioma_ayuda: "Idioma del panel, de los sucesos y de los nombres en N.I.N.A.",
+    puerto_com: "Puerto del Teensy", puerto_auto: "Automático (buscar el Teensy)",
+    puerto_ayuda: "En automático se busca el Teensy por USB aunque cambie el número de COM.",
+    detectado: "detectado",
+    inicio_windows: "Iniciar con Windows",
+    inicio_ayuda: "Arranca en segundo plano al iniciar sesión, sin abrir el navegador.",
+    abrir_navegador: "Abrir el panel en el navegador al arrancar el programa a mano",
+    salidas_aj: "Salidas",
+    salidas_ayuda: "El nombre se usa aquí y en N.I.N.A. (allí aparece al desconectar y volver a conectar el Switch). Las salidas ocultas solo desaparecen de este panel; en N.I.N.A. siguen todas.",
+    salida_x: "Salida {n}", visible: "Visible", nombre: "Nombre",
+    fija_titulo: "Salida fija de 12 V",
+    fija_ayuda: "Es la salida del hueco del convertidor del Raspberry Pi (U10): está siempre encendida y no se puede apagar. Para que mida bien hay que poner a cero el sensor con esa salida <b>sin consumo</b> (el PC apagado o desconectado).",
+    lectura_cruda: "Lectura sin corregir", desfase: "Desfase que se resta",
+    cero: "Poner a cero (sin consumo)", quitar_cero: "Quitar la corrección",
+    c_cero: "¿Está «{n}» apagado o desconectado? El cero se toma con esa salida sin consumo.",
+    midiendo: "Midiendo durante unos 3 segundos…", cero_hecho: "Cero calibrado: se restan {a} A.",
+    cero_quitado: "Corrección quitada.",
+    avisos: "Avisos", aviso_vin: "Avisar si la tensión baja de (V)",
+    aviso_vin_ayuda: "Para una batería de plomo de 12 V suele usarse 11,5 V.",
+    guardar: "Guardar", cancelar: "Cancelar",
+    guardado: "Guardado. En N.I.N.A., desconecta y vuelve a conectar el Switch para ver los nombres nuevos.",
+    programa: "Programa",
+    programa_ayuda: "Cierra el driver: el panel y N.I.N.A. dejarán de funcionar hasta volver a abrirlo.",
+    cerrar_programa: "Cerrar el programa", c_salir: "¿Cerrar PwrBox5 Control Center? N.I.N.A. perderá la conexión con la caja.",
+    cerrado: "Programa cerrado. Puedes cerrar esta pestaña.",
+    pie: "PwrBox5 Control Center · Roberto Ferrando · PwrBox5 de David Allmon",
+    h: "h", min: "min",
+  },
+  en: {
+    iniciando: "Starting…", noche: "Night mode", normal: "Normal mode", ajustes: "Settings", panel: "Panel",
+    banda_sin12: "No 12 V power: the outputs give no current and current readings are 0.",
+    banda_error: "No connection with the box on {p}{e}. Retrying every 5 s.",
+    banda_baja: "Low voltage: {v} V (warning below {l} V).",
+    salidas: "12 V outputs", todo_on: "Turn all on", todo_off: "Turn all off",
+    historial: "History", tension_entrada: "Input voltage", corriente: "Current",
+    diagnostico: "Diagnostics", reset: "Reset counters",
+    reset_ayuda: "Resets the run time and amp-hours, for example at the start of the night.",
+    sucesos: "Events", sin_sucesos: "No events",
+    s_vin: "Input voltage", s_cur: "Total current", s_aht: "Consumption", s_run: "Run time", s_tmp: "Temperature",
+    n_sin12: "No 12 V", n_baja: "Low", n_ok: "OK", n_encendidas: "{n} of 8 outputs on + fixed output",
+    n_aht: "Since the last reset", n_run: "Since power-up or the last reset", n_tmp: "Teensy microcontroller",
+    salida_n: "Output {n} · 12 V", encendida: "ON", apagada: "off",
+    auto: "Turn on when the box starts", apagar: "Turn off", encender: "Turn on",
+    fija: "Fixed output · 12 V", siempre_on: "ALWAYS ON", no_se_apaga: "Can't be turned off",
+    cero_ok: "Zero calibrated", cero_no: "Not calibrated: zero it in Settings",
+    todas_ocultas: "All outputs are hidden (Settings).",
+    d_estado: "Status", d_conectado: "Connected", d_sin: "No connection", d_puerto: "Port", d_fw: "Firmware",
+    d_driver: "Driver", d_nina_on: "connected (Alpaca)", d_nina_off: "not connected",
+    p_conectado: "{p} · connected", p_sin: "No connection", p_cerrado: "Program closed",
+    nina_on: "N.I.N.A. connected", nina_off: "N.I.N.A. not connected",
+    c_apagar: "Turn off “{n}”?", c_todo_off: "Turn off all outputs? Everything connected to the box will power off.",
+    c_reset: "Reset the run time and amp-hours?",
+    recogiendo: "Collecting data…", total: "Total", tension: "Voltage",
+    general: "General", idioma: "Idioma / Language",
+    idioma_ayuda: "Language of the panel, the events and the names in N.I.N.A.",
+    puerto_com: "Teensy port", puerto_auto: "Automatic (find the Teensy)",
+    puerto_ayuda: "In automatic mode the Teensy is found over USB even if its COM number changes.",
+    detectado: "detected",
+    inicio_windows: "Start with Windows",
+    inicio_ayuda: "Starts in the background when you sign in, without opening the browser.",
+    abrir_navegador: "Open the panel in the browser when the program is started by hand",
+    salidas_aj: "Outputs",
+    salidas_ayuda: "The name is used here and in N.I.N.A. (it shows there after disconnecting and reconnecting the Switch). Hidden outputs only disappear from this panel; N.I.N.A. still shows them all.",
+    salida_x: "Output {n}", visible: "Visible", nombre: "Name",
+    fija_titulo: "Fixed 12 V output",
+    fija_ayuda: "This is the output from the Raspberry Pi converter footprint (U10): it is always on and can't be turned off. For accurate readings, zero the sensor with that output carrying <b>no load</b> (PC off or unplugged).",
+    lectura_cruda: "Uncorrected reading", desfase: "Offset subtracted",
+    cero: "Zero it (no load)", quitar_cero: "Remove the correction",
+    c_cero: "Is “{n}” off or unplugged? The zero is taken with that output carrying no load.",
+    midiendo: "Measuring for about 3 seconds…", cero_hecho: "Zero calibrated: {a} A will be subtracted.",
+    cero_quitado: "Correction removed.",
+    avisos: "Warnings", aviso_vin: "Warn when the voltage drops below (V)",
+    aviso_vin_ayuda: "11.5 V is a common value for a 12 V lead-acid battery.",
+    guardar: "Save", cancelar: "Cancel",
+    guardado: "Saved. In N.I.N.A., disconnect and reconnect the Switch to see the new names.",
+    programa: "Program",
+    programa_ayuda: "Closes the driver: the panel and N.I.N.A. will stop working until it is opened again.",
+    cerrar_programa: "Close the program", c_salir: "Close PwrBox5 Control Center? N.I.N.A. will lose the connection with the box.",
+    cerrado: "Program closed. You can close this tab.",
+    pie: "PwrBox5 Control Center · Roberto Ferrando · PwrBox5 by David Allmon",
+    h: "h", min: "min",
+  },
+};
+let idioma = "es";
+function t(k, vars){
+  let s = (I18N[idioma] && I18N[idioma][k]) ?? I18N.es[k] ?? k;
+  if (vars) for (const [a, b] of Object.entries(vars)) s = s.split("{" + a + "}").join(b);
+  return s;
+}
+function ponerIdioma(l){
+  idioma = I18N[l] ? l : "es";
+  document.documentElement.lang = idioma;
+  document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = t(e.dataset.i18n));
+  document.querySelectorAll("[data-i18n-html]").forEach(e => e.innerHTML = t(e.dataset.i18nHtml));
+  $("btnNoche").textContent = noche() ? t("normal") : t("noche");
+  $("btnVista").textContent = $("vistaAjustes").hidden ? t("ajustes") : t("panel");
+}
 
 /* ---------- utilidades ---------- */
-function esc(t){ return String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
-function fmt(n, d=1){ return n == null ? "—" : Number(n).toFixed(d).replace(".", ","); }
-function hora(t){ return new Date(t * 1000).toLocaleTimeString("es-ES", {hour:"2-digit", minute:"2-digit"}); }
+const COLORES = ["#4cc2ff","#3fd17a","#ff9f43","#c9b3ff","#ff6b9a","#f5d76e","#5ce1e6","#ff8a5c"];
+const COLORES_NOCHE = ["#ff5a4f","#ff8a80","#d9645a","#ffb199","#c0392b","#ff7f73","#e85d52","#ffa59c"];
+let ultimo = null, hist = [], ultimoT = 0, ocultasLeyenda = new Set(), cerrado = false;
+const loc = () => idioma === "en" ? "en-GB" : "es-ES";
+function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function fmt(n, d=1){ if (n == null) return "—"; const s = Number(n).toFixed(d); return idioma === "en" ? s : s.replace(".", ","); }
+function hora(ts){ return new Date(ts * 1000).toLocaleTimeString(loc(), {hour:"2-digit", minute:"2-digit"}); }
 function duracion(s){
   if (s == null) return "—";
   const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
-  return h ? `${h} h ${String(m).padStart(2,"0")} min` : `${m} min`;
+  return h ? `${h} ${t("h")} ${String(m).padStart(2,"0")} ${t("min")}` : `${m} ${t("min")}`;
 }
 async function api(ruta, cuerpo){
   const op = cuerpo === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(cuerpo)};
   const r = await fetch(ruta, op);
-  const j = await r.json().catch(() => ({error:"Respuesta no válida"}));
+  const j = await r.json().catch(() => ({error: "?"}));
   if (!r.ok) throw new Error(j.error || ("Error " + r.status));
   return j;
 }
 let tToast;
 function aviso(texto, error=false){
-  const t = $("toast"); t.textContent = texto; t.className = "toast vis" + (error ? " error" : "");
-  clearTimeout(tToast); tToast = setTimeout(() => t.className = "toast", 4000);
+  const e = $("toast"); e.textContent = texto; e.className = "toast vis" + (error ? " error" : "");
+  clearTimeout(tToast); tToast = setTimeout(() => e.className = "toast", 4500);
 }
 async function orden(ruta, cuerpo){
   try { await api(ruta, cuerpo); setTimeout(refrescar, 300); }
@@ -242,7 +394,7 @@ const color = i => (noche() ? COLORES_NOCHE : COLORES)[i % 8];
 function ponerNoche(on){
   document.documentElement.classList.toggle("noche", on);
   $("btnNoche").setAttribute("aria-pressed", on);
-  $("btnNoche").textContent = on ? "Modo normal" : "Modo nocturno";
+  $("btnNoche").textContent = on ? t("normal") : t("noche");
   try { localStorage.setItem("pwrbox5_noche", on ? "1" : "0"); } catch(e){}
   pintarLeyenda(); pintarGraficas();
 }
@@ -251,9 +403,8 @@ $("btnNoche").onclick = () => ponerNoche(!noche());
 /* ---------- vistas ---------- */
 function mostrar(v){
   $("vistaPanel").hidden = v !== "panel"; $("vistaAjustes").hidden = v !== "ajustes";
-  $("btnVista").textContent = v === "ajustes" ? "Panel" : "Ajustes";
-  editando = v === "ajustes";
-  if (editando) abrirAjustes();
+  $("btnVista").textContent = v === "ajustes" ? t("panel") : t("ajustes");
+  if (v === "ajustes") abrirAjustes(); else if (ultimo) { pintarPanel(ultimo); pintarGraficas(); }
 }
 function enrutar(){ mostrar(location.hash === "#ajustes" ? "ajustes" : "panel"); }
 $("btnVista").onclick = () => { location.hash = $("vistaAjustes").hidden ? "ajustes" : "panel"; };
@@ -266,66 +417,66 @@ function tarjetaSensor(et, val, ud, nota, clase=""){
 function pintarPanel(e){
   const l = e.lect, con = e.conectado;
   const sin12 = con && l.vin < 6, baja = con && !sin12 && l.vin < e.aviso_vin_min;
-  $("bandaError").hidden = con; $("bandaError").textContent = `Sin conexión con la caja en ${e.puerto}${e.error ? ": " + e.error : ""}. Se reintenta cada 5 s.`;
+  $("bandaError").hidden = con;
+  $("bandaError").textContent = t("banda_error", {p: e.puerto, e: e.error ? ": " + e.error : ""});
   $("bandaSin12").hidden = !sin12;
-  $("bandaBaja").hidden = !baja; $("bandaBaja").textContent = baja ? `Tensión baja: ${fmt(l.vin, 2)} V (aviso por debajo de ${fmt(e.aviso_vin_min, 1)} V).` : "";
+  $("bandaBaja").hidden = !baja; $("bandaBaja").textContent = baja ? t("banda_baja", {v: fmt(l.vin, 2), l: fmt(e.aviso_vin_min, 1)}) : "";
   $("subtitulo").textContent = "PwrBox5 · Teensy LC" + (e.fw ? " · firmware " + e.fw : "");
 
   const vis = e.puertos.filter(p => !p.oculto);
   const encendidas = con ? e.puertos.filter(p => p.on).length : 0;
   $("sensores").innerHTML =
-    tarjetaSensor("Tensión de entrada", con ? fmt(l.vin, 2) : "—", "V",
-      !con ? "" : sin12 ? "Sin 12 V" : baja ? "Baja" : "Correcta", sin12 || baja ? "aviso" : "") +
-    tarjetaSensor("Corriente total", con ? fmt(l.cur, 2) : "—", "A", con ? `${encendidas} de 8 salidas encendidas + salida fija` : "") +
-    tarjetaSensor("Consumo", con ? fmt(l.aht, 2) : "—", "Ah", "Desde la última puesta a cero") +
-    tarjetaSensor("Tiempo encendido", con ? duracion(l.runtime) : "—", "", "Desde el arranque o la puesta a cero") +
-    tarjetaSensor("Temperatura", con ? fmt(l.tmp, 1) : "—", "°C", "Microcontrolador Teensy");
+    tarjetaSensor(t("s_vin"), con ? fmt(l.vin, 2) : "—", "V",
+      !con ? "" : sin12 ? t("n_sin12") : baja ? t("n_baja") : t("n_ok"), sin12 || baja ? "aviso" : "") +
+    tarjetaSensor(t("s_cur"), con ? fmt(l.cur, 2) : "—", "A", con ? t("n_encendidas", {n: encendidas}) : "") +
+    tarjetaSensor(t("s_aht"), con ? fmt(l.aht, 2) : "—", "Ah", t("n_aht")) +
+    tarjetaSensor(t("s_run"), con ? duracion(l.runtime) : "—", "", t("n_run")) +
+    tarjetaSensor(t("s_tmp"), con ? fmt(l.tmp, 1) : "—", "°C", t("n_tmp"));
 
   const pc = e.pc;
   const tarjetaPC = pc.visible ? `<div class="salida fija ${con && pc.a > 0 ? "on" : ""}">
-      <div class="cab"><span>Salida fija · 12 V</span><span>${con ? "SIEMPRE ON" : "—"}</span></div>
+      <div class="cab"><span>${t("fija")}</span><span>${con ? t("siempre_on") : "—"}</span></div>
       <span class="nom">${esc(pc.nombre)}</span>
       <div class="pie">
         <div><div class="medida">${con ? fmt(pc.a, 2) : "—"}<small> A</small></div><div class="ah">${con ? fmt(pc.ah, 2) + " Ah" : ""}</div></div>
-        <span class="fija-et">No se apaga</span>
+        <span class="fija-et">${t("no_se_apaga")}</span>
       </div>
-      <div class="auto" style="cursor:default">${pc.offset ? "Cero calibrado" : "Sin calibrar: ponla a cero en Ajustes"}</div>
+      <div class="auto" style="cursor:default">${pc.offset ? t("cero_ok") : t("cero_no")}</div>
     </div>` : "";
   $("salidas").innerHTML = tarjetaPC + vis.map(p => {
     const on = con && p.on;
     return `<div class="salida ${on ? "on" : ""}">
-      <div class="cab"><span>Salida ${p.i + 1} · 12 V</span><span>${con ? (on ? "ENCENDIDA" : "apagada") : "—"}</span></div>
+      <div class="cab"><span>${t("salida_n", {n: p.i + 1})}</span><span>${con ? (on ? t("encendida") : t("apagada")) : "—"}</span></div>
       <span class="nom">${esc(p.nombre)}</span>
       <div class="pie">
         <div><div class="medida">${con ? fmt(p.a, 2) : "—"}<small> A</small></div><div class="ah">${con ? fmt(p.ah, 2) + " Ah" : ""}</div></div>
-        <button class="interruptor" type="button" data-salida="${p.i}" aria-pressed="${on}" aria-label="${on ? "Apagar" : "Encender"} ${esc(p.nombre)}" ${con ? "" : "disabled"}><span></span></button>
+        <button class="interruptor" type="button" data-salida="${p.i}" aria-pressed="${on}" aria-label="${on ? t("apagar") : t("encender")} ${esc(p.nombre)}" ${con ? "" : "disabled"}><span></span></button>
       </div>
-      <label class="auto"><input type="checkbox" data-auto="${p.i}" ${con && p.auto ? "checked" : ""} ${con ? "" : "disabled"}> Encender al arrancar la caja</label>
+      <label class="auto"><input type="checkbox" data-auto="${p.i}" ${con && p.auto ? "checked" : ""} ${con ? "" : "disabled"}> ${t("auto")}</label>
     </div>`;
-  }).join("") + (tarjetaPC || vis.length ? "" : '<p class="sub">Todas las salidas están ocultas (Ajustes).</p>');
+  }).join("") + (tarjetaPC || vis.length ? "" : `<p class="sub">${t("todas_ocultas")}</p>`);
   $("btnTodoOn").disabled = $("btnTodoOff").disabled = $("btnReset").disabled = !con;
 
   $("diag").innerHTML = [
-    ["Estado", con ? "Conectado" : "Sin conexión"], ["Puerto", e.puerto],
-    ["Firmware", e.fw || "—"], ["Driver", e.driver],
-    ["N.I.N.A.", e.nina ? "conectado (Alpaca)" : "sin conectar"],
+    [t("d_estado"), con ? t("d_conectado") : t("d_sin")], [t("d_puerto"), e.puerto],
+    [t("d_fw"), e.fw || "—"], [t("d_driver"), e.driver],
+    ["N.I.N.A.", e.nina ? t("d_nina_on") : t("d_nina_off")],
   ].map(([k,v]) => `<div class="diag"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join("");
 
   $("eventos").innerHTML = e.eventos.slice().reverse().map(x =>
-    `<div class="${esc(x.nivel)}">${new Date(x.t*1000).toLocaleTimeString("es-ES")} · ${esc(x.texto)}</div>`).join("") || '<span class="sub">Sin sucesos</span>';
+    `<div class="${esc(x.nivel)}">${new Date(x.t*1000).toLocaleTimeString(loc())} · ${esc(x.texto)}</div>`).join("") || `<span class="sub">${t("sin_sucesos")}</span>`;
   pintarCabecera(e);
 }
 function pintarCabecera(e){
   $("pConexion").className = "punto " + (e.conectado ? "ok" : "error");
-  $("tConexion").textContent = e.conectado ? e.puerto + " · conectado" : "Sin conexión";
+  $("tConexion").textContent = e.conectado ? t("p_conectado", {p: e.puerto}) : t("p_sin");
   $("pNina").className = "punto " + (e.nina ? "ok" : "");
-  $("tNina").textContent = e.nina ? "N.I.N.A. conectado" : "N.I.N.A. sin conectar";
+  $("tNina").textContent = e.nina ? t("nina_on") : t("nina_off");
 }
 $("salidas").addEventListener("click", ev => {
   const b = ev.target.closest("[data-salida]"); if (!b || b.disabled) return;
   const i = +b.dataset.salida, on = b.getAttribute("aria-pressed") !== "true";
-  const nom = ultimo.puertos[i].nombre;
-  if (!on && !confirm(`¿Apagar «${nom}»?`)) return;
+  if (!on && !confirm(t("c_apagar", {n: ultimo.puertos[i].nombre}))) return;
   orden("/pwr/puerto", {i, on});
 });
 $("salidas").addEventListener("change", ev => {
@@ -333,14 +484,14 @@ $("salidas").addEventListener("change", ev => {
   orden("/pwr/auto", {i: +c.dataset.auto, on: c.checked});
 });
 async function todas(on){
-  if (!on && !confirm("¿Apagar todas las salidas? Se apagará todo lo conectado a la caja.")) return;
+  if (!on && !confirm(t("c_todo_off"))) return;
   try { for (let i = 0; i < 8; i++) await api("/pwr/puerto", {i, on}); }
   catch(e){ aviso(e.message, true); }
   refrescar();
 }
 $("btnTodoOn").onclick = () => todas(true);
 $("btnTodoOff").onclick = () => todas(false);
-$("btnReset").onclick = () => { if (confirm("¿Poner a cero el tiempo encendido y los amperios-hora?")) orden("/pwr/reset", {}); };
+$("btnReset").onclick = () => { if (confirm(t("c_reset"))) orden("/pwr/reset", {}); };
 
 /* ---------- gráficas ---------- */
 function grafica(dest, series, unidad, dec){
@@ -350,7 +501,7 @@ function grafica(dest, series, unidad, dec){
   const act = series.filter(s => !s.oculta);
   const vals = act.flatMap(s => pts.map(p => p[s.k]));
   if (pts.length < 2 || !vals.length){
-    cont.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><text x="300" y="95" text-anchor="middle" fill="currentColor" font-size="14">Recogiendo datos…</text></svg>`;
+    cont.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><text x="300" y="95" text-anchor="middle" fill="currentColor" font-size="14">${t("recogiendo")}</text></svg>`;
     return;
   }
   let mn = Math.min(...vals), mx = Math.max(...vals);
@@ -358,22 +509,22 @@ function grafica(dest, series, unidad, dec){
   if (mx - mn < (unidad === "V" ? 0.5 : 0.1)){ const c = (mx + mn) / 2, r = unidad === "V" ? 0.25 : 0.05; mn = Math.max(unidad === "A" ? 0 : -1e9, c - r); mx = c + r; }
   const marg = (mx - mn) * 0.08; if (unidad !== "A") mn = Math.max(0, mn - marg); mx += marg;
   const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
-  const x = t => ((t - t0) / Math.max(1, t1 - t0)) * W, y = v => H - 8 - ((v - mn) / (mx - mn)) * (H - 16);
+  const x = ts => ((ts - t0) / Math.max(1, t1 - t0)) * W, y = v => H - 8 - ((v - mn) / (mx - mn)) * (H - 16);
   let svg = [0.25, 0.5, 0.75].map(f => `<line x1="0" y1="${H*f}" x2="${W}" y2="${H*f}" stroke="var(--borde)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join("");
   for (const s of act){
     const linea = pts.map(p => x(p[0]).toFixed(1) + "," + y(p[s.k]).toFixed(1)).join(" ");
     svg += `<polyline points="${linea}" fill="none" stroke="${s.color}" stroke-width="${s.grueso ? 2.8 : 2}" vector-effect="non-scaling-stroke"/>`;
   }
   svg += `<line class="cursor" x1="0" y1="0" x2="0" y2="${H}" stroke="var(--tenue)" stroke-width="1" vector-effect="non-scaling-stroke" visibility="hidden"/>`;
-  cont.innerHTML = `<div class="tip"></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Gráfica de ${unidad === "V" ? "tensión" : "corriente"}">${svg}</svg>
+  cont.innerHTML = `<div class="tip"></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img">${svg}</svg>
     <div class="ejes"><span>${hora(t0)}</span><span>${fmt(mn, dec)} – ${fmt(mx, dec)} ${unidad}</span><span>${hora(t1)}</span></div>`;
   const el = cont.querySelector("svg"), tip = cont.querySelector(".tip"), cur = cont.querySelector(".cursor");
   el.onpointermove = ev => {
     const r = el.getBoundingClientRect(), f = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
-    const t = t0 + f * (t1 - t0);
-    let p = pts[0]; for (const q of pts){ if (Math.abs(q[0] - t) < Math.abs(p[0] - t)) p = q; }
+    const ts = t0 + f * (t1 - t0);
+    let p = pts[0]; for (const q of pts){ if (Math.abs(q[0] - ts) < Math.abs(p[0] - ts)) p = q; }
     cur.setAttribute("x1", x(p[0])); cur.setAttribute("x2", x(p[0])); cur.setAttribute("visibility", "visible");
-    tip.innerHTML = `<b>${new Date(p[0]*1000).toLocaleTimeString("es-ES")}</b>` +
+    tip.innerHTML = `<b>${new Date(p[0]*1000).toLocaleTimeString(loc())}</b>` +
       act.map(s => `<span style="color:${s.color}">●</span> ${esc(s.nombre)}: ${fmt(p[s.k], dec)} ${unidad}`).join("<br>");
     tip.style.display = "block";
     const px = (x(p[0]) / W) * r.width;
@@ -382,7 +533,7 @@ function grafica(dest, series, unidad, dec){
   el.onpointerleave = () => { tip.style.display = "none"; cur.setAttribute("visibility", "hidden"); };
 }
 function seriesCorriente(){
-  const s = [{k: 2, nombre: "Total", color: noche() ? "#ffffff" : "#e6edf3", grueso: true, id: "total"}];
+  const s = [{k: 2, nombre: t("total"), color: noche() ? "#ffffff" : "#e6edf3", grueso: true, id: "total"}];
   if (ultimo && ultimo.pc.visible) s.push({k: 12, nombre: ultimo.pc.nombre, color: noche() ? "#ffd0cc" : "#a0aec0", id: "pc"});
   if (ultimo) ultimo.puertos.filter(p => !p.oculto).forEach(p =>
     s.push({k: 4 + p.i, nombre: p.nombre, color: color(p.i), id: "p" + p.i}));
@@ -401,12 +552,13 @@ $("leyenda").addEventListener("click", ev => {
 });
 function pintarGraficas(){
   if ($("vistaPanel").hidden) return;
-  grafica("gTension", [{k: 1, nombre: "Tensión", color: "var(--acento)", grueso: true}], "V", 2);
+  grafica("gTension", [{k: 1, nombre: t("tension"), color: "var(--acento)", grueso: true}], "V", 2);
   grafica("gCorriente", seriesCorriente(), "A", 2);
 }
 $("selMinutos").onchange = () => { try { localStorage.setItem("pwrbox5_min", $("selMinutos").value); } catch(e){} pintarGraficas(); };
 
 async function cargarHistorial(){
+  if (cerrado) return;
   try {
     const nuevos = await api("/pwr/historial?desde=" + ultimoT);
     if (nuevos.length){ hist = hist.concat(nuevos); ultimoT = nuevos[nuevos.length - 1][0]; }
@@ -417,14 +569,27 @@ async function cargarHistorial(){
 }
 
 /* ---------- ajustes ---------- */
-function abrirAjustes(){
+async function abrirAjustes(){
   if (!ultimo) return;
-  $("ajNombres").innerHTML = ultimo.puertos.map(p => `<div class="nombre-canal">
-    <div class="campo"><label for="ajN${p.i}">Salida ${p.i + 1}</label><input type="text" id="ajN${p.i}" maxlength="40" value="${esc(p.nombre)}"></div>
-    <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ajV${p.i}" ${p.oculto ? "" : "checked"}> Visible</label></div>`).join("");
-  $("ajVin").value = ultimo.aviso_vin_min;
-  $("ajPcN").value = ultimo.pc.nombre; $("ajPcV").checked = ultimo.pc.visible;
+  const e = ultimo;
+  $("ajIdioma").value = e.idioma;
+  $("filaInicio").hidden = !e.es_windows;
+  $("ajInicio").checked = e.inicio_windows;
+  $("ajNavegador").checked = e.abrir_navegador;
+  $("ajNombres").innerHTML = e.puertos.map(p => `<div class="nombre-canal">
+    <div class="campo"><label for="ajN${p.i}">${t("salida_x", {n: p.i + 1})}</label><input type="text" id="ajN${p.i}" maxlength="40" value="${esc(p.nombre)}"></div>
+    <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ajV${p.i}" ${p.oculto ? "" : "checked"}> ${t("visible")}</label></div>`).join("");
+  $("ajVin").value = e.aviso_vin_min;
+  $("ajPcN").value = e.pc.nombre; $("ajPcV").checked = e.pc.visible;
   pintarPcAjustes();
+  let lista = {puertos: [], detectado: null};
+  try { lista = await api("/pwr/puertos"); } catch(err){}
+  const ops = [`<option value="auto">${t("puerto_auto")}${lista.detectado ? " · " + esc(lista.detectado) : ""}</option>`]
+    .concat(lista.puertos.map(p => `<option value="${esc(p.puerto)}">${esc(p.puerto)} · ${esc(p.descripcion)}${p.teensy ? " (" + t("detectado") + ")" : ""}</option>`));
+  if (e.puerto_cfg !== "auto" && !lista.puertos.some(p => p.puerto === e.puerto_cfg))
+    ops.push(`<option value="${esc(e.puerto_cfg)}">${esc(e.puerto_cfg)}</option>`);
+  $("ajPuerto").innerHTML = ops.join("");
+  $("ajPuerto").value = e.puerto_cfg;
 }
 function pintarPcAjustes(){
   if (!ultimo) return;
@@ -432,43 +597,58 @@ function pintarPcAjustes(){
   $("ajPcOff").textContent = fmt(ultimo.pc.offset, 3) + " A";
 }
 $("ajPcCero").onclick = async () => {
-  if (!confirm(`¿Está «${ultimo.pc.nombre}» apagado o desconectado? El cero se toma con esa salida sin consumo.`)) return;
-  $("ajPcCero").disabled = true; aviso("Midiendo durante unos 3 segundos…");
-  try { const r = await api("/pwr/pc_cero", {}); aviso("Cero calibrado: se restan " + fmt(r.offset, 3) + " A."); await refrescar(); pintarPcAjustes(); }
+  if (!confirm(t("c_cero", {n: ultimo.pc.nombre}))) return;
+  $("ajPcCero").disabled = true; aviso(t("midiendo"));
+  try { const r = await api("/pwr/pc_cero", {}); aviso(t("cero_hecho", {a: fmt(r.offset, 3)})); await refrescar(); pintarPcAjustes(); }
   catch(e){ aviso(e.message, true); }
   $("ajPcCero").disabled = false;
 };
 $("ajPcBorrar").onclick = async () => {
-  try { await api("/pwr/pc_cero", {borrar: true}); aviso("Corrección quitada."); await refrescar(); pintarPcAjustes(); }
+  try { await api("/pwr/pc_cero", {borrar: true}); aviso(t("cero_quitado")); await refrescar(); pintarPcAjustes(); }
   catch(e){ aviso(e.message, true); }
 };
-$("ajCancelar").onclick = () => location.hash = "panel";
+$("ajIdioma").onchange = () => ponerIdioma($("ajIdioma").value);   // vista previa; se guarda con «Guardar»
+$("ajCancelar").onclick = () => { if (ultimo) ponerIdioma(ultimo.idioma); location.hash = "panel"; };
 $("ajGuardar").onclick = async () => {
   const nombres = [], ocultos = [];
-  for (let i = 0; i < 8; i++){ nombres.push($("ajN"+i).value.trim() || `Puerto ${i + 1}`); if (!$("ajV"+i).checked) ocultos.push(i); }
+  for (let i = 0; i < 8; i++){ nombres.push($("ajN"+i).value.trim()); if (!$("ajV"+i).checked) ocultos.push(i); }
   const v = parseFloat(String($("ajVin").value).replace(",", "."));
+  const datos = {nombres, ocultos, aviso_vin_min: isNaN(v) ? 11.5 : v,
+                 pc_nombre: $("ajPcN").value.trim() || "PC", pc_visible: $("ajPcV").checked,
+                 idioma: $("ajIdioma").value, puerto: $("ajPuerto").value || "auto",
+                 abrir_navegador: $("ajNavegador").checked};
+  if (ultimo.es_windows) datos.inicio_windows = $("ajInicio").checked;
   try {
-    await api("/pwr/ajustes", {nombres, ocultos, aviso_vin_min: isNaN(v) ? 11.5 : v,
-                               pc_nombre: $("ajPcN").value.trim() || "PC", pc_visible: $("ajPcV").checked});
-    aviso("Guardado. En N.I.N.A., desconecta y vuelve a conectar el Switch para ver los nombres nuevos.");
+    await api("/pwr/ajustes", datos);
+    ponerIdioma(datos.idioma);
+    aviso(t("guardado"));
     await refrescar(); pintarLeyenda(); location.hash = "panel";
   } catch(e){ aviso(e.message, true); }
+};
+$("ajSalir").onclick = async () => {
+  if (!confirm(t("c_salir"))) return;
+  try { await api("/pwr/salir", {}); } catch(e){}
+  cerrado = true;
+  $("pConexion").className = "punto error"; $("tConexion").textContent = t("p_cerrado");
+  aviso(t("cerrado"));
 };
 
 /* ---------- bucle ---------- */
 async function refrescar(){
+  if (cerrado) return;
   try {
     const primera = !ultimo;
     ultimo = await api("/pwr/estado");
-    if (primera) pintarLeyenda();
+    if (primera){ ponerIdioma(ultimo.idioma); pintarLeyenda(); }
     if (!$("vistaPanel").hidden) pintarPanel(ultimo); else { pintarCabecera(ultimo); pintarPcAjustes(); }
     $("pieInfo").textContent = "Driver " + ultimo.driver;
   } catch(e){
-    $("pConexion").className = "punto error"; $("tConexion").textContent = "Programa cerrado";
+    $("pConexion").className = "punto error"; $("tConexion").textContent = t("p_cerrado");
   }
 }
 try { ocultasLeyenda = new Set(JSON.parse(localStorage.getItem("pwrbox5_leyenda") || "[]")); } catch(e){}
 try { const m = localStorage.getItem("pwrbox5_min"); if (m) $("selMinutos").value = m; } catch(e){}
+ponerIdioma("es");
 try { ponerNoche(localStorage.getItem("pwrbox5_noche") === "1"); } catch(e){ ponerNoche(false); }
 (async () => {
   await refrescar(); enrutar(); await cargarHistorial();
