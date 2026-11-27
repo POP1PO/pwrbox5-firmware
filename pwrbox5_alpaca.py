@@ -30,7 +30,7 @@ from urllib.parse import urlparse, parse_qs
 
 import serial  # pyserial
 
-DRIVER_VERSION = "2.0.0"
+DRIVER_VERSION = "2.1.0"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(BASE_DIR, "pwrbox5_config.json")
 PANEL_FILE = os.path.join(BASE_DIR, "pwrbox5_panel.html")
@@ -38,6 +38,9 @@ DEFAULT_CONFIG = {
     "port_names": [f"Puerto {i + 1}" for i in range(8)],
     "ocultos": [],              # puertos que el panel no muestra (0-7)
     "aviso_vin_min": 11.5,      # aviso de tensión baja en el panel (V)
+    "pc_nombre": "PC",          # salida fija de 12 V (hueco del convertidor del Pi)
+    "pc_visible": True,
+    "pc_offset_a": 0.0,         # desfase de cero del canal 8, medido con el PC apagado
 }
 
 POLL_S = 2.0                    # cada cuánto se lee la caja
@@ -57,6 +60,8 @@ class PwrBox:
         self.has_all = None
         self._snap = None
         self._snap_t = 0.0
+        self.pc_offset = 0.0        # A que se restan al canal 8
+        self.pc_raw = None          # última lectura sin corregir del canal 8
 
     def connect(self):
         with self.lock:
@@ -118,10 +123,15 @@ class PwrBox:
             self.has_all = False
             return None
         self.has_all = True
-        # Corriente total = suma de las 8 salidas. El firmware suma también el
-        # canal 8 (consumo del Raspberry Pi), que en un montaje con Windows no
-        # tiene nada conectado y solo añade ruido (~0,2 A).
-        vals[14] = sum(c for c in vals[2:10] if c >= 0.035)
+        # Canal 8: salida fija de 12 V (U10, siempre encendida; en el original
+        # alimentaba el convertidor del Raspberry Pi). Se le resta el desfase de
+        # cero calibrado con esa salida en vacío.
+        self.pc_raw = vals[10]
+        vals[10] = max(0.0, vals[10] - self.pc_offset)
+        if vals[10] < 0.02:
+            vals[10] = 0.0
+        # Corriente total = 8 salidas + salida fija, ya corregida.
+        vals[14] = sum(c for c in vals[2:11] if c >= 0.035)
         self._snap, self._snap_t = vals, now
         return vals
 
@@ -160,6 +170,8 @@ class Monitor:
         self._last_hist = 0.0
         self._last_pah = 0.0
         self._pah = [0.0] * 8
+        self.pc_ah = 0.0                # Ah de la salida fija (con desfase corregido)
+        self._last_t = None
         self._prev_state = None
         self._vin_baja = False
         self._sin_12v = None
@@ -209,11 +221,15 @@ class Monitor:
             self._last_pah = now
         state, options = int(snap[0]), int(snap[1])
         vin = snap[11]
+        pc = snap[10]
+        if self._last_t is not None:
+            self.pc_ah += pc * (now - self._last_t) / 3600.0
+        self._last_t = now
         est = {
             "t": now, "state": state, "options": options,
             "corrientes": snap[2:10], "vin": vin, "tmp": snap[12],
-            "aht": snap[13], "cur": snap[14], "runtime": runtime,
-            "pah": list(self._pah),
+            "aht": sum(self._pah) + self.pc_ah, "cur": snap[14], "runtime": runtime,
+            "pah": list(self._pah), "pc": pc, "pc_raw": self.box.pc_raw,
         }
         with self.lock:
             self.estado = est
@@ -222,7 +238,8 @@ class Monitor:
             self._last_hist = now
             with self.lock:
                 self.hist.append([round(now, 1), round(vin, 2), round(snap[14], 3),
-                                  round(snap[12], 1)] + [round(c, 3) for c in snap[2:10]])
+                                  round(snap[12], 1)] + [round(c, 3) for c in snap[2:10]]
+                                 + [round(pc, 3)])
 
     def _sucesos(self, est):
         st = est["state"]
@@ -264,6 +281,10 @@ class Monitor:
             "aviso_vin_min": self.cfg.get("aviso_vin_min", 11.5),
             "lect": None if not est else {k: est[k] for k in ("vin", "cur", "aht", "tmp", "runtime")},
             "puertos": puertos, "eventos": ev,
+            "pc": {"nombre": self.cfg.get("pc_nombre", "PC"), "visible": self.cfg.get("pc_visible", True),
+                   "offset": self.cfg.get("pc_offset_a", 0.0),
+                   "a": est["pc"] if est else None, "ah": self.pc_ah if est else None,
+                   "raw": est["pc_raw"] if est else None},
         }
 
     def historial(self, desde=0.0):
@@ -283,10 +304,13 @@ def build_switches(cfg):
     for i in range(8):
         sw.append(dict(name=f"Corriente {cfg['port_names'][i]} (A)", desc=f"Corriente puerto {i + 1}",
                        write=False, min=0, max=20, step=0.01, get=f"PWC?{i}", all=2 + i))
+    sw.append(dict(name=f"Corriente {cfg.get('pc_nombre', 'PC')} (A)", desc="Salida fija de 12 V (siempre encendida)",
+                   write=False, min=0, max=20, step=0.01, get="PWC?8", all=10, pcfix=True))
     sw += [
         dict(name="Corriente total (A)", desc="Corriente total", write=False, min=0, max=40, step=0.01, get="CUR?", all=14),
         dict(name="Tensión entrada (V)", desc="Tensión de entrada", write=False, min=0, max=20, step=0.01, get="VIN?", all=11),
-        dict(name="Amperios-hora total", desc="Ah acumulados", write=False, min=0, max=10000, step=0.01, get="AHT?", all=13),
+        dict(name="Amperios-hora total", desc="Ah acumulados", write=False, min=0, max=10000, step=0.01, get="AHT?", all=13,
+             mon="aht"),
         dict(name="Temperatura CPU (°C)", desc="Temperatura del Teensy", write=False, min=-40, max=125, step=0.1, get="TMP?", all=12),
     ]
     return sw
@@ -327,6 +351,8 @@ def make_handler(box, switches, cfg, http_port, mon):
         s = switches[i]
         try:
             snap = box.snapshot()
+            if s.get("mon") and mon.estado:
+                return round(mon.estado[s["mon"]], 3)
             if snap is not None:
                 if "bit" in s:
                     return float((int(snap[0]) >> s["bit"]) & 1)
@@ -467,10 +493,36 @@ def make_handler(box, switches, cfg, http_port, mon):
                     if cmd == "PWA":
                         mon.evento(f"{mon.nombre(i)}: arranque automático {'activado' if on else 'desactivado'}")
                     return self._send({"ok": True})
+                if path == "/pwr/pc_cero":
+                    if d.get("borrar"):
+                        off = 0.0
+                    else:
+                        if not box.connected:
+                            raise IOError("sin conexión con la caja")
+                        muestras = []
+                        box.pc_offset = 0.0
+                        for _ in range(5):
+                            box.invalidate()
+                            box.snapshot()
+                            muestras.append(box.pc_raw)
+                            time.sleep(0.6)
+                        off = round(sum(muestras) / len(muestras), 3)
+                        if off > 0.6:
+                            box.pc_offset = cfg.get("pc_offset_a", 0.0)
+                            raise ValueError(f"el canal marca {off:.2f} A: ¿está el PC encendido? "
+                                             "Hay que poner a cero con la salida fija sin consumo")
+                    cfg["pc_offset_a"] = off
+                    box.pc_offset = off
+                    box.invalidate()
+                    save_cfg()
+                    mon.evento(f"Salida fija: cero calibrado ({off:.3f} A de desfase)" if off
+                               else "Salida fija: corrección de cero quitada")
+                    return self._send({"ok": True, "offset": off})
                 if path == "/pwr/reset":
                     box.cmd("CLR#")
                     box.invalidate()
                     mon._last_pah = 0
+                    mon.pc_ah = 0.0
                     mon.evento("Contadores puestos a cero (tiempo y amperios-hora)")
                     return self._send({"ok": True})
                 if path == "/pwr/ajustes":
@@ -478,14 +530,24 @@ def make_handler(box, switches, cfg, http_port, mon):
                         rename(i, str(n))
                     if "ocultos" in d:
                         cfg["ocultos"] = sorted({int(x) for x in d["ocultos"] if 0 <= int(x) < 8})
+                    if "pc_nombre" in d:
+                        n = str(d["pc_nombre"]).strip()[:40] or "PC"
+                        cfg["pc_nombre"] = n
+                        for sw_ in switches:
+                            if sw_.get("pcfix"):
+                                sw_["name"] = f"Corriente {n} (A)"
+                    if "pc_visible" in d:
+                        cfg["pc_visible"] = bool(d["pc_visible"])
                     if "aviso_vin_min" in d:
                         cfg["aviso_vin_min"] = max(0.0, min(20.0, float(d["aviso_vin_min"])))
                     save_cfg()
                     mon.evento("Ajustes guardados")
                     return self._send({"ok": True})
                 return self._send({"error": "no encontrado"}, 404)
-            except (KeyError, ValueError, TypeError) as e:
+            except (KeyError, TypeError) as e:
                 return self._send({"error": f"datos no válidos: {e}"}, 400)
+            except ValueError as e:
+                return self._send({"error": str(e)}, 400)
             except Exception as e:
                 return self._send({"error": str(e)}, 500)
 
@@ -624,6 +686,7 @@ def main():
     names = list(cfg.get("port_names", []))
     cfg["port_names"] = (names + DEFAULT_CONFIG["port_names"])[:8]
     switches = build_switches(cfg)
+    box.pc_offset = float(cfg.get("pc_offset_a", 0.0))
     mon = Monitor(box, cfg)
 
     if otra_copia_abierta(args.http):

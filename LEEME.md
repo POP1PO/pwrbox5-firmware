@@ -28,4 +28,8 @@ Si quieres recompilar sin cambiar nada: Actions → "Compilar firmware PwrBox5"
 - **N.I.N.A.**: Equipo › Interruptor › PwrBox5 (Alpaca), igual que antes. El panel
   y N.I.N.A. funcionan a la vez.
 - Necesita el firmware 5.1.0 o posterior (comando `ALL?`).
+- **Salida fija de 12 V** (driver 2.1): la del hueco del convertidor del Raspberry
+  Pi (U10, con su `IN` soldado a masa: siempre encendida, no depende del Teensy).
+  Se conecta en los pines 1 (+VIN) y 2 (−VIN) del hueco de U11. El canal 8 mide su
+  corriente: en Ajustes, «Poner a cero» con esa salida sin consumo.
 - El panel no tiene contraseña: úsalo solo en tu red de casa.

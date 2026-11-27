@@ -47,6 +47,8 @@ h3{margin:16px 0 8px;font-size:15px}
 .salidas{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
 .salida{border:1px solid var(--borde);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .salida.on{background:var(--on-bg);border-color:var(--acento)}
+.salida.fija{border-style:dashed}
+.fija-et{font-size:12px;font-weight:700;color:var(--acento);border:1px solid var(--acento);border-radius:999px;padding:4px 10px;white-space:nowrap}
 .salida .cab{display:flex;justify-content:space-between;font-size:12px;color:var(--tenue)}
 .salida .nom{font-size:16px;font-weight:600;overflow-wrap:anywhere}
 .salida .pie{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -172,6 +174,18 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--acento);ou
     <h2>Salidas</h2>
     <p class="sub" style="margin-bottom:12px">El nombre se usa aquí y en N.I.N.A. (allí aparece al desconectar y volver a conectar el Switch). Las salidas ocultas solo desaparecen de este panel; en N.I.N.A. siguen todas.</p>
     <div class="rejilla-nombres" id="ajNombres"></div>
+    <h2 style="margin-top:18px">Salida fija de 12 V</h2>
+    <p class="sub" style="margin-bottom:12px">Es la salida del hueco del convertidor del Raspberry Pi (U10): está siempre encendida y no se puede apagar. Para que mida bien hay que poner a cero el sensor con esa salida <b>sin consumo</b> (el PC apagado o desconectado).</p>
+    <div class="nombre-canal" style="max-width:460px">
+      <div class="campo"><label for="ajPcN">Nombre</label><input type="text" id="ajPcN" maxlength="40"></div>
+      <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ajPcV"> Visible</label>
+    </div>
+    <div class="diag" style="max-width:460px"><span>Lectura sin corregir</span><span id="ajPcRaw">—</span></div>
+    <div class="diag" style="max-width:460px"><span>Desfase que se resta</span><span id="ajPcOff">—</span></div>
+    <div class="fila" style="margin:12px 0 4px">
+      <button class="btn" type="button" id="ajPcCero">Poner a cero (sin consumo)</button>
+      <button class="btn" type="button" id="ajPcBorrar">Quitar la corrección</button>
+    </div>
     <h2 style="margin-top:18px">Avisos</h2>
     <div class="campo" style="max-width:320px">
       <label for="ajVin">Avisar si la tensión baja de (V)</label>
@@ -262,12 +276,22 @@ function pintarPanel(e){
   $("sensores").innerHTML =
     tarjetaSensor("Tensión de entrada", con ? fmt(l.vin, 2) : "—", "V",
       !con ? "" : sin12 ? "Sin 12 V" : baja ? "Baja" : "Correcta", sin12 || baja ? "aviso" : "") +
-    tarjetaSensor("Corriente total", con ? fmt(l.cur, 2) : "—", "A", con ? `${encendidas} de 8 salidas encendidas` : "") +
+    tarjetaSensor("Corriente total", con ? fmt(l.cur, 2) : "—", "A", con ? `${encendidas} de 8 salidas encendidas + salida fija` : "") +
     tarjetaSensor("Consumo", con ? fmt(l.aht, 2) : "—", "Ah", "Desde la última puesta a cero") +
     tarjetaSensor("Tiempo encendido", con ? duracion(l.runtime) : "—", "", "Desde el arranque o la puesta a cero") +
     tarjetaSensor("Temperatura", con ? fmt(l.tmp, 1) : "—", "°C", "Microcontrolador Teensy");
 
-  $("salidas").innerHTML = vis.map(p => {
+  const pc = e.pc;
+  const tarjetaPC = pc.visible ? `<div class="salida fija ${con && pc.a > 0 ? "on" : ""}">
+      <div class="cab"><span>Salida fija · 12 V</span><span>${con ? "SIEMPRE ON" : "—"}</span></div>
+      <span class="nom">${esc(pc.nombre)}</span>
+      <div class="pie">
+        <div><div class="medida">${con ? fmt(pc.a, 2) : "—"}<small> A</small></div><div class="ah">${con ? fmt(pc.ah, 2) + " Ah" : ""}</div></div>
+        <span class="fija-et">No se apaga</span>
+      </div>
+      <div class="auto" style="cursor:default">${pc.offset ? "Cero calibrado" : "Sin calibrar: ponla a cero en Ajustes"}</div>
+    </div>` : "";
+  $("salidas").innerHTML = tarjetaPC + vis.map(p => {
     const on = con && p.on;
     return `<div class="salida ${on ? "on" : ""}">
       <div class="cab"><span>Salida ${p.i + 1} · 12 V</span><span>${con ? (on ? "ENCENDIDA" : "apagada") : "—"}</span></div>
@@ -278,7 +302,7 @@ function pintarPanel(e){
       </div>
       <label class="auto"><input type="checkbox" data-auto="${p.i}" ${con && p.auto ? "checked" : ""} ${con ? "" : "disabled"}> Encender al arrancar la caja</label>
     </div>`;
-  }).join("") || '<p class="sub">Todas las salidas están ocultas (Ajustes).</p>';
+  }).join("") + (tarjetaPC || vis.length ? "" : '<p class="sub">Todas las salidas están ocultas (Ajustes).</p>');
   $("btnTodoOn").disabled = $("btnTodoOff").disabled = $("btnReset").disabled = !con;
 
   $("diag").innerHTML = [
@@ -322,7 +346,7 @@ $("btnReset").onclick = () => { if (confirm("¿Poner a cero el tiempo encendido 
 function grafica(dest, series, unidad, dec){
   const cont = $(dest), W = 600, H = 180;
   const desde = Date.now() / 1000 - (+$("selMinutos").value) * 60;
-  const pts = hist.filter(p => p[0] >= desde);
+  const pts = hist.filter(p => p[0] >= desde).map(p => p.length > 12 ? p : p.concat([0]));
   const act = series.filter(s => !s.oculta);
   const vals = act.flatMap(s => pts.map(p => p[s.k]));
   if (pts.length < 2 || !vals.length){
@@ -359,6 +383,7 @@ function grafica(dest, series, unidad, dec){
 }
 function seriesCorriente(){
   const s = [{k: 2, nombre: "Total", color: noche() ? "#ffffff" : "#e6edf3", grueso: true, id: "total"}];
+  if (ultimo && ultimo.pc.visible) s.push({k: 12, nombre: ultimo.pc.nombre, color: noche() ? "#ffd0cc" : "#a0aec0", id: "pc"});
   if (ultimo) ultimo.puertos.filter(p => !p.oculto).forEach(p =>
     s.push({k: 4 + p.i, nombre: p.nombre, color: color(p.i), id: "p" + p.i}));
   s.forEach(x => x.oculta = ocultasLeyenda.has(x.id));
@@ -398,14 +423,33 @@ function abrirAjustes(){
     <div class="campo"><label for="ajN${p.i}">Salida ${p.i + 1}</label><input type="text" id="ajN${p.i}" maxlength="40" value="${esc(p.nombre)}"></div>
     <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ajV${p.i}" ${p.oculto ? "" : "checked"}> Visible</label></div>`).join("");
   $("ajVin").value = ultimo.aviso_vin_min;
+  $("ajPcN").value = ultimo.pc.nombre; $("ajPcV").checked = ultimo.pc.visible;
+  pintarPcAjustes();
 }
+function pintarPcAjustes(){
+  if (!ultimo) return;
+  $("ajPcRaw").textContent = ultimo.pc.raw == null ? "—" : fmt(ultimo.pc.raw, 3) + " A";
+  $("ajPcOff").textContent = fmt(ultimo.pc.offset, 3) + " A";
+}
+$("ajPcCero").onclick = async () => {
+  if (!confirm(`¿Está «${ultimo.pc.nombre}» apagado o desconectado? El cero se toma con esa salida sin consumo.`)) return;
+  $("ajPcCero").disabled = true; aviso("Midiendo durante unos 3 segundos…");
+  try { const r = await api("/pwr/pc_cero", {}); aviso("Cero calibrado: se restan " + fmt(r.offset, 3) + " A."); await refrescar(); pintarPcAjustes(); }
+  catch(e){ aviso(e.message, true); }
+  $("ajPcCero").disabled = false;
+};
+$("ajPcBorrar").onclick = async () => {
+  try { await api("/pwr/pc_cero", {borrar: true}); aviso("Corrección quitada."); await refrescar(); pintarPcAjustes(); }
+  catch(e){ aviso(e.message, true); }
+};
 $("ajCancelar").onclick = () => location.hash = "panel";
 $("ajGuardar").onclick = async () => {
   const nombres = [], ocultos = [];
   for (let i = 0; i < 8; i++){ nombres.push($("ajN"+i).value.trim() || `Puerto ${i + 1}`); if (!$("ajV"+i).checked) ocultos.push(i); }
   const v = parseFloat(String($("ajVin").value).replace(",", "."));
   try {
-    await api("/pwr/ajustes", {nombres, ocultos, aviso_vin_min: isNaN(v) ? 11.5 : v});
+    await api("/pwr/ajustes", {nombres, ocultos, aviso_vin_min: isNaN(v) ? 11.5 : v,
+                               pc_nombre: $("ajPcN").value.trim() || "PC", pc_visible: $("ajPcV").checked});
     aviso("Guardado. En N.I.N.A., desconecta y vuelve a conectar el Switch para ver los nombres nuevos.");
     await refrescar(); pintarLeyenda(); location.hash = "panel";
   } catch(e){ aviso(e.message, true); }
@@ -417,7 +461,7 @@ async function refrescar(){
     const primera = !ultimo;
     ultimo = await api("/pwr/estado");
     if (primera) pintarLeyenda();
-    if (!$("vistaPanel").hidden) pintarPanel(ultimo); else pintarCabecera(ultimo);
+    if (!$("vistaPanel").hidden) pintarPanel(ultimo); else { pintarCabecera(ultimo); pintarPcAjustes(); }
     $("pieInfo").textContent = "Driver " + ultimo.driver;
   } catch(e){
     $("pConexion").className = "punto error"; $("tConexion").textContent = "Programa cerrado";
