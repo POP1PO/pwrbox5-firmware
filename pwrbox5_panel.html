@@ -220,7 +220,10 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--acento);ou
 
     <h2 style="margin-top:22px" data-i18n="programa"></h2>
     <p class="sub" style="margin-bottom:10px" data-i18n="programa_ayuda"></p>
-    <button class="btn" type="button" id="ajSalir" data-i18n="cerrar_programa"></button>
+    <div class="fila">
+      <button class="btn" type="button" id="ajSalir" data-i18n="cerrar_programa"></button>
+      <button class="btn" type="button" id="ajDesinstalar" data-i18n="desinstalar" hidden></button>
+    </div>
   </section>
 </main>
 
@@ -266,7 +269,7 @@ const I18N = {
     detectado: "detectado",
     inicio_windows: "Iniciar con Windows",
     inicio_ayuda: "Arranca en segundo plano al iniciar sesión, sin abrir el navegador.",
-    abrir_navegador: "Abrir el panel en el navegador al arrancar el programa a mano",
+    abrir_navegador: "Abrir también el panel en el navegador cada vez que arranque el programa a mano",
     salidas_aj: "Salidas",
     salidas_ayuda: "El nombre se usa aquí y en N.I.N.A. (allí aparece al desconectar y volver a conectar el Switch). Las salidas ocultas solo desaparecen de este panel; en N.I.N.A. siguen todas.",
     salida_x: "Salida {n}", visible: "Visible", nombre: "Nombre",
@@ -285,6 +288,9 @@ const I18N = {
     programa_ayuda: "Cierra el driver: el panel y N.I.N.A. dejarán de funcionar hasta volver a abrirlo.",
     cerrar_programa: "Cerrar el programa", c_salir: "¿Cerrar PwrBox5 Control Center? N.I.N.A. perderá la conexión con la caja.",
     cerrado: "Programa cerrado. Puedes cerrar esta pestaña.",
+    desinstalar: "Desinstalar",
+    c_desinstalar: "¿Desinstalar PwrBox5 Control Center? Se quitará del arranque de Windows y del menú Inicio, y se borrará su carpeta con la configuración. N.I.N.A. perderá la conexión con la caja.",
+    desinstalado: "Desinstalado. Puedes cerrar esta pestaña.",
     pie: "PwrBox5 Control Center · Roberto Ferrando · PwrBox5 de David Allmon",
     h: "h", min: "min",
   },
@@ -320,7 +326,7 @@ const I18N = {
     detectado: "detected",
     inicio_windows: "Start with Windows",
     inicio_ayuda: "Starts in the background when you sign in, without opening the browser.",
-    abrir_navegador: "Open the panel in the browser when the program is started by hand",
+    abrir_navegador: "Also open the panel in the browser whenever the program is started by hand",
     salidas_aj: "Outputs",
     salidas_ayuda: "The name is used here and in N.I.N.A. (it shows there after disconnecting and reconnecting the Switch). Hidden outputs only disappear from this panel; N.I.N.A. still shows them all.",
     salida_x: "Output {n}", visible: "Visible", nombre: "Name",
@@ -339,6 +345,9 @@ const I18N = {
     programa_ayuda: "Closes the driver: the panel and N.I.N.A. will stop working until it is opened again.",
     cerrar_programa: "Close the program", c_salir: "Close PwrBox5 Control Center? N.I.N.A. will lose the connection with the box.",
     cerrado: "Program closed. You can close this tab.",
+    desinstalar: "Uninstall",
+    c_desinstalar: "Uninstall PwrBox5 Control Center? It will be removed from Windows startup and the Start menu, and its folder and settings will be deleted. N.I.N.A. will lose the connection with the box.",
+    desinstalado: "Uninstalled. You can close this tab.",
     pie: "PwrBox5 Control Center · Roberto Ferrando · PwrBox5 by David Allmon",
     h: "h", min: "min",
   },
@@ -576,6 +585,7 @@ async function abrirAjustes(){
   $("filaInicio").hidden = !e.es_windows;
   $("ajInicio").checked = e.inicio_windows;
   $("ajNavegador").checked = e.abrir_navegador;
+  $("ajDesinstalar").hidden = !e.instalado;
   $("ajNombres").innerHTML = e.puertos.map(p => `<div class="nombre-canal">
     <div class="campo"><label for="ajN${p.i}">${t("salida_x", {n: p.i + 1})}</label><input type="text" id="ajN${p.i}" maxlength="40" value="${esc(p.nombre)}"></div>
     <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ajV${p.i}" ${p.oculto ? "" : "checked"}> ${t("visible")}</label></div>`).join("");
@@ -631,6 +641,14 @@ $("ajSalir").onclick = async () => {
   cerrado = true;
   $("pConexion").className = "punto error"; $("tConexion").textContent = t("p_cerrado");
   aviso(t("cerrado"));
+};
+
+$("ajDesinstalar").onclick = async () => {
+  if (!confirm(t("c_desinstalar"))) return;
+  try { await api("/pwr/desinstalar", {}); } catch(e){}
+  cerrado = true;
+  $("pConexion").className = "punto error"; $("tConexion").textContent = t("p_cerrado");
+  aviso(t("desinstalado"));
 };
 
 /* ---------- bucle ---------- */

@@ -35,7 +35,7 @@ from urllib.parse import urlparse, parse_qs
 
 import serial  # pyserial
 
-DRIVER_VERSION = "2.2.0"
+DRIVER_VERSION = "2.3.0"
 APP_NAME = "PwrBox5 Control Center"
 FROZEN = getattr(sys, "frozen", False)            # True dentro del .exe
 BASE_DIR = os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__))
@@ -51,7 +51,7 @@ TEENSY_VID, TEENSY_PID = 0x16C0, 0x0483           # Teensyduino "USB Serial"
 DEFAULT_CONFIG = {
     "idioma": "es",             # "es" o "en"
     "puerto": "auto",           # "auto" busca el Teensy; o "COM3", etc.
-    "abrir_navegador": True,    # abrir el panel al arrancar a mano
+    "abrir_navegador": False,   # abrir el panel al arrancar (además del acceso del menú Inicio)
     "port_names": [f"Puerto {i + 1}" for i in range(8)],
     "ocultos": [],              # puertos que el panel no muestra (0-7)
     "aviso_vin_min": 11.5,      # aviso de tensión baja en el panel (V)
@@ -107,6 +107,14 @@ TEXTOS = {
         "movil": "Desde el móvil o la tablet (misma red): http://{ip}:{port}/",
         "nina_ayuda": "N.I.N.A.: Equipo > Interruptor > PwrBox5 (Alpaca).  Ctrl+C para salir.",
         "sin_panel": "No encuentro pwrbox5_panel.html: ponlo en la misma carpeta que el programa.",
+        "inst_ok": "PwrBox5 Control Center está instalado y funcionando en segundo plano.\n\n"
+                   "Se iniciará solo con Windows. En N.I.N.A. lo encontrarás en "
+                   "Equipo > Interruptor > PwrBox5 (Alpaca).\n\n"
+                   "El panel web, si lo quieres ver, está en el menú Inicio: «PwrBox5 Control Center».",
+        "inst_error": "No se pudo instalar PwrBox5 Control Center:\n{e}",
+        "inst_ocupado": "no se puede sustituir el programa instalado (¿sigue abierto?)",
+        "inst_menu_desc": "Abre el panel de la PwrBox5",
+        "desinstalado": "PwrBox5 Control Center desinstalado",
     },
     "en": {
         "puerto_def": "Port {n}",
@@ -145,6 +153,14 @@ TEXTOS = {
         "movil": "From a phone or tablet (same network): http://{ip}:{port}/",
         "nina_ayuda": "N.I.N.A.: Equipment > Switch > PwrBox5 (Alpaca).  Ctrl+C to exit.",
         "sin_panel": "pwrbox5_panel.html not found: put it in the same folder as the program.",
+        "inst_ok": "PwrBox5 Control Center is installed and running in the background.\n\n"
+                   "It will start with Windows. In N.I.N.A. you'll find it under "
+                   "Equipment > Switch > PwrBox5 (Alpaca).\n\n"
+                   "The web panel, if you want it, is in the Start menu: “PwrBox5 Control Center”.",
+        "inst_error": "PwrBox5 Control Center could not be installed:\n{e}",
+        "inst_ocupado": "the installed program can't be replaced (is it still open?)",
+        "inst_menu_desc": "Opens the PwrBox5 panel",
+        "desinstalado": "PwrBox5 Control Center uninstalled",
     },
 }
 _CFG = {"idioma": "es"}
@@ -187,9 +203,41 @@ def listar_puertos():
 # --------------------------------------------------------------------------
 # Arranque con Windows (acceso directo en la carpeta Inicio)
 # --------------------------------------------------------------------------
+EXE_NAME = "PwrBox5ControlCenter.exe"
+INSTALL_DIR = os.path.join(os.environ.get("LOCALAPPDATA", BASE_DIR), "Programs", "PwrBox5")
+INSTALLED_EXE = os.path.join(INSTALL_DIR, EXE_NAME)
+
+
+def _carpeta_menu(*partes):
+    return os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs", *partes)
+
+
 def _ruta_acceso():
-    carpeta = os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup")
-    return os.path.join(carpeta, "PwrBox5 Control Center.lnk")
+    return _carpeta_menu("Startup", "PwrBox5 Control Center.lnk")
+
+
+def _ruta_menu():
+    return _carpeta_menu("PwrBox5 Control Center.lnk")
+
+
+def _destino_programa():
+    """Ejecutable y argumentos base para lanzar este programa."""
+    if FROZEN:
+        return sys.executable, ""
+    py = sys.executable
+    pyw = os.path.join(os.path.dirname(py), "pythonw.exe")
+    return (pyw if os.path.exists(pyw) else py), f'"{os.path.abspath(__file__)}"'
+
+
+def crear_acceso(lnk, destino, args, descripcion=APP_NAME):
+    q = lambda x: x.replace("'", "''")
+    os.makedirs(os.path.dirname(lnk), exist_ok=True)
+    ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{q(lnk)}');"
+          f"$s.TargetPath='{q(destino)}';$s.Arguments='{q(args)}';"
+          f"$s.WorkingDirectory='{q(os.path.dirname(destino) if FROZEN else BASE_DIR)}';"
+          f"$s.Description='{q(descripcion)}';$s.Save()")
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                   check=True, capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 def inicio_activado():
@@ -204,19 +252,81 @@ def poner_inicio(activar):
         if os.path.exists(lnk):
             os.remove(lnk)
         return
-    if FROZEN:
-        destino, args = sys.executable, "--inicio"
+    destino, base = _destino_programa()
+    crear_acceso(lnk, destino, (base + " --inicio").strip())
+
+
+def mensaje(texto, error=False):
+    """Ventana de aviso de Windows (en el .exe no hay consola)."""
+    print(texto)
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, texto, APP_NAME, 0x10 if error else 0x40)
+        except Exception:
+            pass
+
+
+def esta_instalado_aqui():
+    try:
+        return FROZEN and os.path.normcase(os.path.abspath(sys.executable)) == os.path.normcase(INSTALLED_EXE)
+    except Exception:
+        return False
+
+
+def instalar(http_port):
+    """Primer doble clic al .exe descargado: se copia a su carpeta, crea los
+    accesos (inicio con Windows y menú Inicio) y se queda en marcha en segundo
+    plano."""
+    import shutil
+    # Si hay una versión anterior en marcha, se cierra para poder sustituirla.
+    if otra_copia_abierta(http_port):
+        try:
+            import urllib.request
+            urllib.request.urlopen(urllib.request.Request(
+                f"http://127.0.0.1:{http_port}/pwr/salir", data=b"{}", method="POST",
+                headers={"Content-Type": "application/json"}), timeout=3).read()
+        except Exception:
+            pass
+        for _ in range(20):
+            time.sleep(0.5)
+            if not otra_copia_abierta(http_port):
+                break
+        time.sleep(1.0)
+    os.makedirs(INSTALL_DIR, exist_ok=True)
+    for intento in range(10):
+        try:
+            shutil.copy2(sys.executable, INSTALLED_EXE)
+            break
+        except PermissionError:
+            time.sleep(1.0)
     else:
-        py = sys.executable
-        pyw = os.path.join(os.path.dirname(py), "pythonw.exe")
-        destino = pyw if os.path.exists(pyw) else py
-        args = f'"{os.path.abspath(__file__)}" --inicio'
-    q = lambda x: x.replace("'", "''")
-    ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{q(lnk)}');"
-          f"$s.TargetPath='{q(destino)}';$s.Arguments='{q(args)}';"
-          f"$s.WorkingDirectory='{q(BASE_DIR)}';$s.Description='{APP_NAME}';$s.Save()")
-    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
-                   check=True, capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        raise IOError(tr("inst_ocupado"))
+    # Conserva la configuración si había una junto al .exe descargado.
+    cfg_origen = os.path.join(BASE_DIR, "pwrbox5_config.json")
+    cfg_destino = os.path.join(INSTALL_DIR, "pwrbox5_config.json")
+    if os.path.exists(cfg_origen) and not os.path.exists(cfg_destino):
+        shutil.copy2(cfg_origen, cfg_destino)
+    crear_acceso(_ruta_acceso(), INSTALLED_EXE, "--inicio")
+    crear_acceso(_ruta_menu(), INSTALLED_EXE, "--panel", tr("inst_menu_desc"))
+    subprocess.Popen([INSTALLED_EXE, "--inicio"], cwd=INSTALL_DIR, close_fds=True,
+                     creationflags=getattr(subprocess, "DETACHED_PROCESS", 0)
+                     | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+
+
+def desinstalar():
+    """Quita los accesos y borra la carpeta del programa al cerrarse."""
+    for lnk in (_ruta_acceso(), _ruta_menu()):
+        try:
+            if os.path.exists(lnk):
+                os.remove(lnk)
+        except OSError:
+            pass
+    if esta_instalado_aqui():
+        subprocess.Popen(f'cmd /c ping -n 4 127.0.0.1 >nul & rmdir /s /q "{INSTALL_DIR}"',
+                         shell=True, close_fds=True,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                         | getattr(subprocess, "DETACHED_PROCESS", 0))
 
 
 # --------------------------------------------------------------------------
@@ -455,7 +565,8 @@ class Monitor:
         return {
             "idioma": self.cfg.get("idioma", "es"), "puerto_cfg": self.box.port_cfg,
             "inicio_windows": inicio_activado(), "es_windows": os.name == "nt",
-            "abrir_navegador": self.cfg.get("abrir_navegador", True),
+            "abrir_navegador": self.cfg.get("abrir_navegador", False),
+            "instalado": esta_instalado_aqui(),
             "conectado": est is not None, "puerto": self.box.port_name, "error": self.error,
             "fw": self.fw, "driver": DRIVER_VERSION, "nina": self.nina,
             "aviso_vin_min": self.cfg.get("aviso_vin_min", 11.5),
@@ -672,6 +783,12 @@ def make_handler(box, switches, cfg, http_port, mon):
                     if cmd == "PWA":
                         mon.evento(tr("auto_on" if on else "auto_off", nombre=mon.nombre(i)))
                     return self._send({"ok": True})
+                if path == "/pwr/desinstalar":
+                    mon.evento(tr("desinstalado"))
+                    desinstalar()
+                    self._send({"ok": True})
+                    threading.Timer(0.5, lambda: os._exit(0)).start()
+                    return
                 if path == "/pwr/salir":
                     mon.evento(tr("cerrando"))
                     self._send({"ok": True})
@@ -882,7 +999,9 @@ def main():
     ap.add_argument("--port", default=None, help="Puerto COM del Teensy (p. ej. COM3). Por defecto, el de la "
                                                  "configuración o búsqueda automática")
     ap.add_argument("--http", type=int, default=11111, help="Puerto HTTP Alpaca y del panel (por defecto 11111)")
-    ap.add_argument("--inicio", action="store_true", help="Arranque con Windows: no abre el navegador")
+    ap.add_argument("--inicio", action="store_true", help="Arranque con Windows: en segundo plano, sin navegador")
+    ap.add_argument("--panel", action="store_true", help="Abrir el panel en el navegador")
+    ap.add_argument("--no-instalar", action="store_true", help="(.exe) usar sin instalar, desde donde esté")
     args = ap.parse_args()
 
     cfg = dict(DEFAULT_CONFIG)
@@ -896,13 +1015,22 @@ def main():
     _CFG.update(cfg)            # tr() lee el idioma de aquí
 
     url = f"http://localhost:{args.http}/"
+    # .exe descargado (no instalado): se instala solo y se queda en marcha.
+    if FROZEN and os.name == "nt" and not esta_instalado_aqui() and not args.no_instalar:
+        try:
+            instalar(args.http)
+            mensaje(tr("inst_ok"))
+        except Exception as e:
+            mensaje(tr("inst_error", e=e), error=True)
+        return
     if otra_copia_abierta(args.http):
-        # Si ya está en marcha (p. ej. arrancó con Windows), abrir el panel basta.
-        if not args.inicio:
+        # Ya está en marcha (p. ej. arrancó con Windows): solo se abre el panel
+        # si se ha pedido (acceso del menú Inicio) o si se arranca a mano.
+        if args.panel or not args.inicio:
             webbrowser.open(url)
         print(tr("ya_abierto", port=args.http))
         print(tr("ya_abierto2", port=args.http))
-        _esperar_intro(sin_consola or args.inicio)
+        _esperar_intro(sin_consola or args.inicio or args.panel)
         return
 
     box = PwrBox(args.port or cfg.get("puerto", "auto"))     # --port solo vale para esta sesión
@@ -929,7 +1057,7 @@ def main():
     if ip:
         print(tr("movil", ip=ip, port=args.http))
     print(tr("nina_ayuda"))
-    if cfg.get("abrir_navegador", True) and not args.inicio:
+    if args.panel or (cfg.get("abrir_navegador", False) and not args.inicio):
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:
         srv.serve_forever()
