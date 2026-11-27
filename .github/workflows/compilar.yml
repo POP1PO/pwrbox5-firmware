@@ -1,13 +1,13 @@
-# Compila el firmware de la PwrBox5 para Teensy LC y publica el .hex
-# en la sección "Releases" del repositorio.
-name: Compilar firmware PwrBox5
+# Compila el firmware de la PwrBox5 para Teensy LC y el programa
+# PwrBox5 Control Center para Windows (.exe), y los publica en "Releases".
+name: Compilar firmware y programa PwrBox5
 
 on:
   push:
   workflow_dispatch:
 
 jobs:
-  compilar:
+  firmware:
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -47,3 +47,31 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Firmware PwrBox5 (compilación ${GITHUB_RUN_NUMBER})" \
             --notes "Firmware para Teensy LC compilado automáticamente desde ${GITHUB_SHA::7}. Cárgalo con programador_teensy.html."
+
+  programa:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Crear PwrBox5ControlCenter.exe
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyserial pyinstaller
+          pyinstaller --onefile --noconsole --name PwrBox5ControlCenter --add-data "pwrbox5_panel.html;." pwrbox5_alpaca.py
+
+      - name: Publicar el .exe en Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete control-center-ultimo --cleanup-tag --yes || true
+          gh release create control-center-ultimo dist/PwrBox5ControlCenter.exe \
+            --target "$GITHUB_SHA" \
+            --title "PwrBox5 Control Center para Windows (compilación ${GITHUB_RUN_NUMBER})" \
+            --notes "Driver ASCOM Alpaca y panel web para la PwrBox5. Ponlo en una carpeta propia y ábrelo con doble clic. Compilado automáticamente desde ${GITHUB_SHA::7}."
