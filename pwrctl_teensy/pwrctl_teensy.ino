@@ -1,6 +1,6 @@
 /******************************************************************************
  *
- * pwrctl_teensy.ino  -  v5.1.0
+ * pwrctl_teensy.ino  -  v5.1.1
  *
  * Firmware de la caja de control de alimentación PwrBox5 (Teensy LC).
  * Conmuta 8 salidas de 12 V y mide corriente por puerto, tensión de entrada,
@@ -8,7 +8,7 @@
  *
  * Diseño, hardware y firmware original (v5.0.3): David Allmon
  *   https://davidallmon.com/projects/pwrbox/pwrbox5
- * Revisión v5.1.0: Roberto Ferrando
+ * Revisión v5.1.x: Roberto Ferrando
  *
  * Cambios respecto a la 5.0.3 (el protocolo sigue siendo compatible):
  *  - EEPROM: se comprueba la firma; una EEPROM vacía ya no enciende los
@@ -23,6 +23,7 @@
  *  - Corriente: promediado por hardware (16 muestras), corrección automática
  *    del desfase de cero aprendida mientras el puerto está apagado, y los
  *    puertos apagados informan 0 A. ADC? sigue dando el valor en bruto.
+ *  - Sin 12 V en la entrada (menos de 6 V) todas las corrientes valen 0.
  *  - Amperios-hora integrados con el tiempo real transcurrido.
  *  - Tiempo de funcionamiento sin límite de 255 horas.
  *  - No hace falta modificar boards.txt: los decimales se formatean sin
@@ -57,7 +58,7 @@
 #include "SparkFun_External_EEPROM.h"
 #include <InternalTemperature.h>
 
-#define FW_VERSION "5.1.0"
+#define FW_VERSION "5.1.1"
 
 // ---------------------------------------------------------------------------
 // Formato de los mensajes
@@ -109,6 +110,7 @@ const float ADU2VOLTS = 16.61f / ADC_COUNTS;
 #define AMPS_TOTAL_FLOOR  0.035f    // por debajo, no suma al total
 #define OFFSET_MAX_ADU    120.0f    // límite del desfase aprendido (~0,4 A)
 #define OFFSET_ALPHA      0.1f      // suavizado del aprendizaje del desfase
+#define VIN_PRESENT_MIN   6.0f      // por debajo se considera que no hay 12 V
 
 // ---------------------------------------------------------------------------
 // Pines
@@ -352,6 +354,14 @@ float read_voltage() {
 // Mide todos los canales y acumula amperios-hora con el tiempo real
 // transcurrido desde la medida anterior.
 void sample_currents(float dt_hours) {
+    // Sin alimentación de 12 V no puede circular corriente por ninguna salida;
+    // lo que leen los sensores es tensión que se cuela desde las entradas de
+    // control. Se informa 0 y no se aprende desfase ni se acumulan Ah.
+    if (read_voltage() < VIN_PRESENT_MIN) {
+        for (uint8_t ch = 0; ch < NUM_CHANNELS; ++ch) current_pwr[ch] = 0.0f;
+        return;
+    }
+
     for (uint8_t ch = 0; ch < NUM_CHANNELS; ++ch) {
         float adu = (float)analogRead(current_pwr_pins[ch]);
         bool switchable = ch < NUM_SWITCHED;
@@ -376,7 +386,6 @@ void sample_currents(float dt_hours) {
         current_pwr[ch] = amps;
         ah_pwr[ch] += (double)amps * dt_hours;
     }
-    read_voltage();
 }
 
 float total_current() {
