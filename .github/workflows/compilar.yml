@@ -27,11 +27,16 @@ jobs:
 
       - name: Compilar para Teensy LC
         run: |
+          # Tras compilar, Teensyduino intenta avisar al cargador de un Teensy
+          # conectado; aquí no hay ninguno y ese paso da error. Se ignora y se
+          # comprueba después que el .hex se ha generado.
           arduino-cli compile --fqbn teensy:avr:teensyLC --warnings default \
-            --output-dir build pwrctl_teensy
+            --build-path build pwrctl_teensy || true
+          ls -l build/*.hex
 
       - name: Publicar el .hex
         uses: actions/upload-artifact@v4
         with:
           name: firmware-pwrbox5-teensyLC
           path: build/*.hex
+          if-no-files-found: error
