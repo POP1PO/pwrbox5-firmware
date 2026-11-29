@@ -1,5 +1,6 @@
 # Compila el firmware de la PwrBox5 para Teensy LC y el programa
 # PwrBox5 Control Center para Windows (.exe), y los publica en "Releases".
+# El programador web, con el último firmware, se publica en GitHub Pages.
 name: Compilar firmware y programa PwrBox5
 
 on:
@@ -47,6 +48,33 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Firmware PwrBox5 (compilación ${GITHUB_RUN_NUMBER})" \
             --notes "Firmware para Teensy LC compilado automáticamente desde ${GITHUB_SHA::7}. Cárgalo con programador_teensy.html."
+
+      - name: Preparar la web del programador (GitHub Pages)
+        run: |
+          mkdir -p web
+          cp programador_teensy.html web/index.html
+          cp build/pwrctl_teensy.ino.hex web/pwrctl_teensy.hex
+          VERSION=$(grep -o -m1 'v5\.[0-9.]*' pwrctl_teensy/pwrctl_teensy.ino || true)
+          echo "${VERSION} (#${GITHUB_RUN_NUMBER})" > web/version.txt
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  web:
+    needs: firmware
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    steps:
+      - name: Publicar en GitHub Pages
+        id: publicar
+        uses: actions/deploy-pages@v4
 
   programa:
     runs-on: windows-latest
