@@ -29,6 +29,7 @@
 </head>
 <body>
 <main>
+  <div style="float:right"><select id="idioma" aria-label="Idioma / Language" style="background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:4px"><option value="es">Español</option><option value="en">English</option></select></div>
   <h1>Programador Teensy LC</h1>
   <p class="sub">Carga un firmware (.hex) en el Teensy LC de la PwrBox5 sin Arduino IDE. Funciona en Chrome o Edge para escritorio.</p>
 
@@ -36,7 +37,12 @@
 
   <div class="step">
     <h2><span class="num">1</span>Elige el firmware</h2>
-    <p>El archivo <code>pwrctl_teensy.ino.hex</code> compilado para Teensy LC.</p>
+    <div id="oficial" hidden>
+      <p>La última versión del firmware de este repositorio está lista para cargar:</p>
+      <button id="btnOficial">Usar el firmware más reciente</button>
+      <p style="margin-top:12px">O, si prefieres otro archivo:</p>
+    </div>
+    <p id="txtArchivo">El archivo <code>pwrctl_teensy.ino.hex</code> compilado para Teensy LC.</p>
     <div id="drop">Arrastra aquí el .hex o haz clic para buscarlo</div>
     <input type="file" id="file" accept=".hex" hidden>
     <div id="fileinfo"></div>
@@ -76,7 +82,81 @@ const btnBoot  = document.getElementById("btnBoot");
 const btnFlash = document.getElementById("btnFlash");
 let image = null;   // Uint8Array con la memoria a escribir
 
+
+// ---------------------------------------------------------------------------
+// Idioma: español por defecto; inglés si el navegador está en otro idioma
+// ---------------------------------------------------------------------------
+const EN = {
+  "Programador Teensy LC · PwrBox5": "Teensy LC uploader · PwrBox5",
+  "Programador Teensy LC": "Teensy LC uploader",
+  "Carga un firmware (.hex) en el Teensy LC de la PwrBox5 sin Arduino IDE. Funciona en Chrome o Edge para escritorio.": "Flashes a firmware (.hex) onto the PwrBox5's Teensy LC without the Arduino IDE. Works in desktop Chrome or Edge.",
+  "Este navegador no permite acceder al USB (WebHID). Abre esta página con ": "This browser can't access USB (WebHID). Open this page with ",
+  " o ": " or ", ". En Brave estas funciones suelen estar desactivadas.": ". In Brave these features are usually disabled.",
+  "Elige el firmware": "Choose the firmware",
+  "La última versión del firmware de este repositorio está lista para cargar:": "The latest firmware from this repository is ready to load:",
+  "Usar el firmware más reciente": "Use the latest firmware",
+  "O, si prefieres otro archivo:": "Or, if you prefer another file:",
+  "El archivo ": "The file ", " compilado para Teensy LC.": " built for the Teensy LC.",
+  "Arrastra aquí el .hex o haz clic para buscarlo": "Drop the .hex here or click to browse",
+  "Pon el Teensy en modo programación": "Put the Teensy into programming mode",
+  "Antes, ": "First, ", "cierra el driver PwrBox5": "close the PwrBox5 driver",
+  " y cualquier programa que use su puerto COM (N.I.N.A. desconectado).": " and any program using its COM port (N.I.N.A. disconnected).",
+  "Pulsa el botón y elige el Teensy en la lista. El LED se queda quieto y el puerto COM desaparece: es normal.\n       Si no funciona, pulsa el botoncito blanco del propio Teensy.": "Click the button and choose the Teensy in the list. The LED stops and the COM port disappears: that's normal. If it doesn't work, press the small white button on the Teensy itself.",
+  "Poner en modo programación": "Enter programming mode",
+  "Programa": "Program",
+  "Pulsa el botón y elige ": "Click the button and choose ", "“Teensy HalfKay”": "“Teensy HalfKay”",
+  " (o “HID-compliant device”) en la lista. No desconectes el cable hasta que acabe.": " (or “HID-compliant device”) in the list. Don't unplug the cable until it finishes.",
+  "Programar el Teensy": "Program the Teensy",
+  "Roberto Ferrando · PwrBox5 de David Allmon": "Roberto Ferrando · PwrBox5 by David Allmon",
+  "Listo. Sigue los pasos 1, 2 y 3.": "Ready. Follow steps 1, 2 and 3.",
+  "Firmware cargado: ": "Firmware loaded: ",
+  "Error en el archivo: ": "File error: ",
+  "Petición enviada. El Teensy debería estar ya en modo programación.": "Request sent. The Teensy should now be in programming mode.",
+  "No se eligió ningún puerto.": "No port was chosen.",
+  "No se pudo abrir el puerto: ¿sigue abierto el driver PwrBox5 o N.I.N.A.? Ciérralos y vuelve a probar.": "Couldn't open the port: is the PwrBox5 driver or N.I.N.A. still open? Close them and try again.",
+  " — prueba con el botón del Teensy.": " — try the button on the Teensy.",
+  "No se eligió ningún dispositivo. ¿Está el Teensy en modo programación (paso 2)?": "No device was chosen. Is the Teensy in programming mode (step 2)?",
+  "Error al elegir el dispositivo: ": "Error choosing the device: ",
+  "Conectado con el cargador del Teensy. Programando…": "Connected to the Teensy bootloader. Programming…",
+  "Reiniciando el Teensy…": "Restarting the Teensy…",
+  "✔ Programado. El Teensy arranca con el firmware nuevo; vuelve a abrir el driver PwrBox5.": "✔ Done. The Teensy starts with the new firmware; open the PwrBox5 driver again.",
+  "✖ Error al programar: ": "✖ Programming error: ",
+  "Vuelve a poner el Teensy en modo programación (botón del Teensy) y repite el paso 3. Un fallo a medias no lo estropea.": "Put the Teensy back into programming mode (button on the Teensy) and repeat step 3. A half-finished attempt doesn't damage it.",
+  "No se pudo descargar el firmware: ": "Couldn't download the firmware: ",
+  "Este navegador no tiene Web Serial: usa el botón del Teensy": "This browser has no Web Serial: use the button on the Teensy",
+};
+let lang = "es";
+try { lang = localStorage.getItem("pwrbox5_idioma") || ((navigator.language || "es").toLowerCase().startsWith("es") ? "es" : "en"); } catch (_) {}
+function T(t) {
+  if (lang !== "en") return t;
+  if (EN[t] !== undefined) return EN[t];
+  for (const k of Object.keys(EN)) if (k.endsWith(": ") && t.startsWith(k)) return EN[k] + t.slice(k.length);
+  let m = t.match(/^Escritos (\d+) bloques\. (.*)$/);
+  if (m) return `Wrote ${m[1]} blocks. ` + T(m[2]);
+  return t;
+}
+const ORIGINAL = new WeakMap();
+function traducir(n) {
+  if (n.nodeType === 3) {
+    if (!ORIGINAL.has(n)) ORIGINAL.set(n, n.data);
+    const es = ORIGINAL.get(n);
+    n.data = lang === "en" ? (EN[es] ?? EN[es.trim()] ?? es) : es;
+  } else if (n.nodeType === 1 && n.id !== "log" && n.nodeName !== "SCRIPT" && n.nodeName !== "STYLE") {
+    n.childNodes.forEach(traducir);
+  }
+}
+function ponerIdioma(l) {
+  lang = l; document.documentElement.lang = l;
+  try { localStorage.setItem("pwrbox5_idioma", l); } catch (_) {}
+  traducir(document.body);
+  document.title = T("Programador Teensy LC · PwrBox5");
+  document.getElementById("idioma").value = l;
+  if (btnBoot.title) btnBoot.title = T("Este navegador no tiene Web Serial: usa el botón del Teensy");
+}
+document.getElementById("idioma").onchange = e => ponerIdioma(e.target.value);
+
 function log(msg, cls) {
+  msg = T(msg);
   const line = document.createElement("div");
   if (cls) line.className = cls;
   line.textContent = msg;
@@ -131,12 +211,12 @@ function parseHex(text) {
   return { mem, bytes, maxAddr };
 }
 
-async function loadFile(file) {
+async function loadFile(file, texto) {
   try {
-    const { mem, bytes, maxAddr } = parseHex(await file.text());
+    const { mem, bytes, maxAddr } = parseHex(texto ?? await file.text());
     image = mem;
     document.getElementById("fileinfo").innerHTML =
-      `<span class="ok">✔ ${file.name}</span> · ${bytes.toLocaleString("es")} bytes · ${(100 * maxAddr / CODE_SIZE).toFixed(0)} % de la memoria`;
+      `<span class="ok">✔ ${file.name}</span> · ${bytes.toLocaleString(lang)} bytes · ${(100 * maxAddr / CODE_SIZE).toFixed(0)} % ${lang === "en" ? "of memory" : "de la memoria"}`;
     log(`Firmware cargado: ${file.name} (${bytes} bytes)`, "ok");
     btnFlash.disabled = !("hid" in navigator);
   } catch (e) {
@@ -238,6 +318,26 @@ btnFlash.onclick = async () => {
     btnBoot.disabled = !("serial" in navigator);
   }
 };
+
+// ---------------------------------------------------------------------------
+// Firmware publicado junto a esta página (GitHub Pages): se carga solo
+// ---------------------------------------------------------------------------
+async function cargarOficial(auto) {
+  try {
+    const r = await fetch("pwrctl_teensy.hex", { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const texto = await r.text();
+    let version = "";
+    try { const v = await fetch("version.txt", { cache: "no-store" }); if (v.ok) version = (await v.text()).trim(); } catch (_) {}
+    document.getElementById("oficial").hidden = false;
+    await loadFile({ name: "pwrctl_teensy.hex" + (version ? " · " + version : "") }, texto);
+  } catch (e) {
+    if (!auto) log("No se pudo descargar el firmware: " + e.message, "e");
+  }
+}
+document.getElementById("btnOficial").onclick = () => cargarOficial(false);
+if (location.protocol.startsWith("http")) cargarOficial(true);
+ponerIdioma(lang);
 
 log("Listo. Sigue los pasos 1, 2 y 3.");
 </script>

@@ -31,7 +31,7 @@ solo está el software.
 | Archivo | Qué es |
 |---------|--------|
 | `pwrctl_teensy/pwrctl_teensy.ino` | Firmware 5.1.1 para el Teensy LC (compatible con el protocolo original). |
-| `programador_teensy.html` | Programador web: carga el firmware en el Teensy desde Chrome o Edge, sin Arduino IDE. |
+| `programador_teensy.html` | Programador web (publicado en [pop1po.github.io/pwrbox5-firmware](https://pop1po.github.io/pwrbox5-firmware/)): carga el firmware en el Teensy desde Chrome o Edge, sin Arduino IDE. |
 | `pwrbox5_alpaca.py` + `pwrbox5_panel.html` | PwrBox5 Control Center: driver Alpaca y panel web. |
 | `iniciar_pwrbox5.bat` | Arranque del driver con Python (para desarrollo). |
 | `.github/workflows/` | Compilación automática del firmware (`.hex`) y del programa (`.exe`). |
@@ -47,10 +47,18 @@ No hace falta instalar Python ni Arduino IDE.
 
 ## 1. Cargar el firmware 5.1.1
 
-1. En **[Releases](../../releases)**, descarga el `.hex` de la versión `firmware-ultimo`.
-2. Abre `programador_teensy.html` en **Chrome o Edge** y sigue los 3 pasos que indica.
+**Desde el navegador, sin instalar nada:**
 
-(También se puede compilar con Arduino IDE + Teensyduino, eligiendo la placa **Teensy LC**.)
+1. Conecta el Teensy por USB y cierra PwrBox5 Control Center y N.I.N.A.
+2. Abre **https://pop1po.github.io/pwrbox5-firmware/** en **Chrome o Edge** (en el PC).
+3. El firmware más reciente ya viene cargado: pulsa **«Poner en modo programación»** y después
+   **«Programar el Teensy»**, eligiendo el Teensy en la lista que aparece.
+
+La página se actualiza sola con cada versión nueva del firmware y está en español e inglés.
+
+Otras formas: descargar el `.hex` de **[Releases](../../releases)** (versión `firmware-ultimo`) y
+cargarlo en esa misma página o en `programador_teensy.html`; o compilarlo con Arduino IDE +
+Teensyduino, eligiendo la placa **Teensy LC**.
 
 ## 2. Instalar PwrBox5 Control Center
 
